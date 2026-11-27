@@ -69,6 +69,14 @@ python automation/seo_bot.py
 
 Reports are written to `seo-bot-report/`. Update post topics, citation statuses, and URLs in `automation/seo_bot.json`; use `verified` only after confirming a listing is live and accurate. The workflow can also be started manually from **Actions → SEO and Local Visibility Monitor → Run workflow**.
 
+### Local Search Content
+
+The homepage links to the county service pages using recognizable city names. The Broward page covers Fort Lauderdale appointments; the Palm Beach page explicitly describes personal color analysis for clothing and makeup. Both pages distinguish the Cooper City studio from mobile service areas and publish session pricing, travel fees, preparation guidance, and matching structured-data offers.
+
+Keep prices and appointment details consistent with `services.html` and `color-analysis-near-me.html`. Do not imply a studio exists in a city that is only a service area, create duplicate city pages, or add unverified reviews or credentials.
+
+After publishing, compare relevant queries and landing pages in Google Search Console over comparable 28-day periods. Track clicks, impressions, CTR, and position for personal-color-analysis searches separately from unrelated paint-consultation searches. Rankings are controlled by Google; website changes do not guarantee a particular position.
+
 ## Setup Notes
 
 1. **PayPal** — Replace the sandbox client ID in `booking.html` with a live PayPal client ID before going live.
