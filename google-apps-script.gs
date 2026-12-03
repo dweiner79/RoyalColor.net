@@ -20,7 +20,7 @@
  *    Click "Deploy"
  *
  * 5. When prompted, click "Authorize access" and allow
- *    the script to manage your Google Calendar.
+ *    the script to manage your Google Calendar and send email.
  *
  * 6. Copy the Web App URL (looks like:
  *    https://script.google.com/macros/s/XXXXX/exec )
@@ -128,6 +128,9 @@ function doPost(e) {
     } else if (data.type === 'intake') {
       // Customer intake form (event QR-code lead capture)
       result = logIntake(data);
+    } else if (data.type === 'contact') {
+      // Public contact form message
+      result = sendContactMessage(data);
     } else if (data.type === 'addLead') {
       // Admin manually adds a lead
       result = !checkAdmin(data.idToken) ? { ok: false, error: 'unauthorized' } : addLead(data);
@@ -433,6 +436,37 @@ function createBooking(data) {
     success: true,
     message: 'Booking confirmed! ' + data.service + ' on ' + data.date + ' at ' + data.time
   };
+}
+
+/**
+ * Sends a message from the public contact form to the business inbox.
+ * Expected fields: name, email, message
+ */
+function sendContactMessage(data) {
+  var name = (data.name || '').toString().trim();
+  var email = (data.email || '').toString().trim();
+  var message = (data.message || '').toString().trim();
+
+  if (!name || !email || !message) {
+    return { success: false, error: 'Please complete all fields.' };
+  }
+  if (name.length > 100 || email.length > 254 || message.length > 10000) {
+    return { success: false, error: 'Your message is too long. Please shorten it and try again.' };
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || /[\r\n]/.test(name)) {
+    return { success: false, error: 'Please enter a valid name and email address.' };
+  }
+
+  GmailApp.sendEmail(
+    CONFIG.CALENDAR_ID,
+    'Website contact: ' + name,
+    'Name: ' + name + '\n' +
+      'Email: ' + email + '\n\n' +
+      'Message:\n' + message,
+    { replyTo: email }
+  );
+
+  return { success: true };
 }
 
 // ============ UTILITY ============
