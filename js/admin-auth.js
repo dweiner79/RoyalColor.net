@@ -1,6 +1,6 @@
 /* Shared admin sign-in with Google. The Apps Script server verifies the Google ID token and checks the allowed-email list. */
 (function (global) {
-    var ENDPOINT = 'https://script.google.com/macros/s/AKfycbz002p5WzAD5id_QnKKpsen1M2iisdCmjwAqXSV_FcmrRuyE30wFAu4R_SHrBkNbk9iiQ/exec';
+    var ENDPOINT = 'https://script.google.com/macros/s/AKfycbw7aqn_R4uni5be3yEq3SjuX-sRbLHfor1BXpXCRQ6ohKllc0NvrY_It2NoZBIJDq--rQ/exec';
     var CLIENT_ID = '931863395642-jasf82fmnis5phd9rfa0ljfv687qpkqm.apps.googleusercontent.com';
     var STORE = 'rc_admin_token';
 

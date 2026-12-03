@@ -7,7 +7,7 @@
 (function () {
     'use strict';
 
-    var ENDPOINT = 'https://script.google.com/macros/s/AKfycbz002p5WzAD5id_QnKKpsen1M2iisdCmjwAqXSV_FcmrRuyE30wFAu4R_SHrBkNbk9iiQ/exec';
+    var ENDPOINT = 'https://script.google.com/macros/s/AKfycbw7aqn_R4uni5be3yEq3SjuX-sRbLHfor1BXpXCRQ6ohKllc0NvrY_It2NoZBIJDq--rQ/exec';
 
     // ── Session / Visitor IDs ─────────────────────────────────────────────
     var SESSION_KEY = 'rc_sid';
