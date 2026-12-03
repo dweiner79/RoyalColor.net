@@ -913,12 +913,29 @@ function handleContact(e) {
     var message = document.getElementById('contactMessage').value.trim();
     if (!name || !email || !message) { showToast('Please fill in all fields.'); return false; }
 
-    var subject = 'Question from ' + name + ' via Royal Color Website';
-    var body    = 'Name: ' + name + '\nEmail: ' + email + '\n\nMessage:\n' + message;
-    window.location.href = 'mailto:royalcoloranalysis@gmail.com?subject=' +
-        encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
-    showToast('Opening your email client…', 3000);
-    setTimeout(function() { document.getElementById('contactForm').reset(); }, 2000);
+    var form = document.getElementById('contactForm');
+    var button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    button.textContent = 'Sending...';
+
+    fetch(APPS_SCRIPT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ type: 'contact', name: name, email: email, message: message })
+    })
+    .then(function(response) { return response.json(); })
+    .then(function(data) {
+        if (!data.success) throw new Error(data.error || 'Unable to send your message.');
+        showToast('Thanks! Your message has been sent.');
+        form.reset();
+    })
+    .catch(function() {
+        showToast('We could not send your message. Please try again or email royalcoloranalysis@gmail.com.', 6000);
+    })
+    .then(function() {
+        button.disabled = false;
+        button.textContent = 'Send Message';
+    });
     return false;
 }
 
