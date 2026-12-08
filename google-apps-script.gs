@@ -469,6 +469,77 @@ function sendContactMessage(data) {
   return { success: true };
 }
 
+// ============ POST-APPOINTMENT REVIEW REQUESTS ============
+
+function installReviewRequestTrigger() {
+  var triggers = ScriptApp.getProjectTriggers().filter(function (trigger) {
+    return trigger.getHandlerFunction() === 'sendReviewRequests';
+  });
+  if (!triggers.length) {
+    ScriptApp.newTrigger('sendReviewRequests').timeBased().everyHours(1).create();
+  }
+  PropertiesService.getScriptProperties().setProperty('REVIEW_REQUESTS_ENABLED', 'true');
+}
+
+function sendReviewRequests() {
+  if (PropertiesService.getScriptProperties().getProperty('REVIEW_REQUESTS_ENABLED') !== 'true') {
+    console.log('Review requests are disabled. Run installReviewRequestTrigger to enable them.');
+    return;
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var now = Date.now();
+    var day = 24 * 60 * 60 * 1000;
+    var events = CalendarApp.getCalendarById(CONFIG.CALENDAR_ID)
+      .getEvents(new Date(now - 7 * day), new Date(now - day));
+    var quota = MailApp.getRemainingDailyQuota();
+    events.forEach(function (event) {
+      var description = event.getDescription() || '';
+      // Only the owner can prepend this line; client notes occur later in the description.
+      if (!/^Review status: completed\r?\n/.test(description) ||
+          description.indexOf('\nBooked via website on ') === -1 ||
+          event.getEndTime().getTime() > now - day) return;
+
+      var state = event.getTag('royalColorReviewState');
+      if (state === 'sent') return;
+      if (state) {
+        console.warn('Review request needs manual verification for event ' + event.getId());
+        return;
+      }
+      var client = description.match(
+        /^Review status: completed\r?\nService: [^\r\n]+\r?\nClient: ([^\r\n]+)\r?\nEmail: ([^\r\n]+)\r?\nPhone:/
+      );
+      if (!client || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(client[2])) {
+        throw new Error('Review request has invalid client details for event ' + event.getId());
+      }
+      if (quota < 1) throw new Error('Review requests paused: daily email quota exhausted.');
+
+      // Do not automatically retry an ambiguous send; verify Sent mail first.
+      event.setTag('royalColorReviewState', 'sending');
+      MailApp.sendEmail({
+        to: client[2],
+        subject: 'Thank you for visiting Royal Color',
+        body: 'Hi ' + client[1] + ',\n\n' +
+          'Thank you for your appointment with Royal Color Analysis & Styling. ' +
+          'If you would like to share your experience, I would appreciate an honest Google review:\n\n' +
+          'https://g.page/r/CZZCpP539GrHEBM/review\n\n' +
+          'Your feedback is welcome, whatever your experience. There is no obligation to leave a review.\n\n' +
+          'Warmly,\nDaphna\nRoyal Color Analysis & Styling',
+        name: 'Royal Color Analysis & Styling',
+        replyTo: CONFIG.CALENDAR_ID
+      });
+      event.setTag('royalColorReviewState', 'sent');
+      quota--;
+    });
+  } catch (error) {
+    console.error('Review request run failed: ' + error.message);
+    throw error;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 // ============ UTILITY ============
 function pad(n) { return ('0' + n).slice(-2); }
 

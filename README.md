@@ -77,6 +77,25 @@ Keep prices and appointment details consistent with `services.html` and `color-a
 
 After publishing, compare relevant queries and landing pages in Google Search Console over comparable 28-day periods. Track clicks, impressions, CTR, and position for personal-color-analysis searches separately from unrelated paint-consultation searches. Rankings are controlled by Google; website changes do not guarantee a particular position.
 
+The color-analysis guide explains fabric comparisons, palette use, analyst selection, and studio pricing. The Palm Beach page distinguishes clothing and makeup analysis from paint consultation and clearly states the Cooper City studio location and mobile total. The homepage uses resized logo and portrait assets in `images/`; keep the original photographs for future exports.
+
+### Post-Appointment Review Requests
+
+The Apps Script function `sendReviewRequests` sends an optional, neutral Google review invitation only after the owner confirms a website-booked appointment actually happened. It never uses customer satisfaction as an eligibility filter.
+
+1. Copy only the `POST-APPOINTMENT REVIEW REQUESTS` function block from `google-apps-script.gs` into the existing Apps Script project if it is not already present. Preserve the existing live booking code; a local snapshot may differ from the deployed project.
+2. Run `installReviewRequestTrigger` once in the editor and authorize Calendar and email access. This installs one hourly trigger; running it again does not add another. A time trigger runs the saved project code, independently of the web-app deployment version.
+3. After each completed appointment, prepend `Review status: completed` as the **first line** of its main Calendar event description. Do not mark cancellations or no-shows completed. Keep the existing Service, Client, Email, and Phone lines intact.
+4. The invitation is sent once per event, at least 24 hours after the appointment ends, for events in the previous seven days. Unmarked events and travel blocks are skipped.
+
+To disable sending, set the Script Property `REVIEW_REQUESTS_ENABLED` to `false` or delete the `sendReviewRequests` trigger. Failed runs surface in Apps Script Executions. If an event's `royalColorReviewState` tag is `sending`, verify Sent mail before manually clearing that tag in Apps Script; ambiguous sends are not retried automatically.
+
+Validate without sending email:
+
+```powershell
+node --test automation/review_requests.test.cjs
+```
+
 ## Setup Notes
 
 1. **PayPal** — Replace the sandbox client ID in `booking.html` with a live PayPal client ID before going live.
