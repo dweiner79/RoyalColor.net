@@ -98,6 +98,8 @@ node --test automation/review_requests.test.cjs
 
 ## Setup Notes
 
+The public pages load Google Analytics 4 through `js/analytics.js`, alongside the existing Google Sheets tracker. Its measurement ID is `G-D5B5NKBF4Z`. Use the Analytics Realtime report to verify a visit after deployment; standard reports can take longer to populate. Do not send customer names, email addresses, phone numbers, or booking details as Analytics event parameters.
+
 1. **PayPal** — Replace the sandbox client ID in `booking.html` with a live PayPal client ID before going live.
 2. **Apps Script** — Deploy `google-apps-script.gs` as a web app and update the `APPS_SCRIPT_URL` in `booking.html`.
 3. **Images** — Add site images to the `images/` directory.
