@@ -7,6 +7,15 @@
 (function () {
     'use strict';
 
+    var googleTag = document.createElement('script');
+    googleTag.async = true;
+    googleTag.src = 'https://www.googletagmanager.com/gtag/js?id=G-D5B5NKBF4Z';
+    document.head.appendChild(googleTag);
+    window.dataLayer = window.dataLayer || [];
+    function gtag() { window.dataLayer.push(arguments); }
+    gtag('js', new Date());
+    gtag('config', 'G-D5B5NKBF4Z');
+
     var ENDPOINT = 'https://script.google.com/macros/s/AKfycbw7aqn_R4uni5be3yEq3SjuX-sRbLHfor1BXpXCRQ6ohKllc0NvrY_It2NoZBIJDq--rQ/exec';
 
     // ── Session / Visitor IDs ─────────────────────────────────────────────
