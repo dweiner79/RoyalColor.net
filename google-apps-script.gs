@@ -57,7 +57,7 @@ var CONFIG = {
 
   BUFFER_MINUTES: 30,           // 30 min travel block before & after each appointment
   SLOT_INTERVAL_MINUTES: 30,    // Show slots every 30 min
-  BOOKING_WINDOW_DAYS: 90,      // How far ahead clients can book
+  BOOKING_WINDOW_DAYS: 30,      // How far ahead clients can book
   MIN_ADVANCE_DAYS: 2,          // Must book at least 2 calendar days in advance
   CACHE_SECONDS: 300,           // Cache calendar data for 5 minutes
 
@@ -204,6 +204,13 @@ function getBusinessHours(dayOfWeek) {
   return CONFIG.BUSINESS_HOURS[dayOfWeek] || null;
 }
 
+function getBookingDeadline(windowDays) {
+  var date = new Date();
+  date.setDate(date.getDate() + Math.min(windowDays, 30));
+  date.setHours(23, 59, 59, 999);
+  return date;
+}
+
 /** Fetch all events in a date range and return as {start,end} ms pairs.
  *  Uses CacheService to avoid repeated Calendar API calls (5 min TTL). */
 function getBusyPeriods(rangeStart, rangeEnd) {
@@ -273,8 +280,7 @@ function getMonthWithSlots(year, month, durationMin) {
   earliest.setDate(earliest.getDate() + liveConfig.minAdvanceDays);
   earliest.setHours(0, 0, 0, 0);
 
-  var maxDate = new Date();
-  maxDate.setDate(maxDate.getDate() + liveConfig.bookingWindowDays);
+  var maxDate = getBookingDeadline(liveConfig.bookingWindowDays);
 
   var availability = {};
   var allSlots = {};
@@ -312,6 +318,9 @@ function getAvailableSlots(dateStr, durationMin) {
   var liveConfig = getBookingConfig();
   var p = dateStr.split('-');
   var year = parseInt(p[0]), month = parseInt(p[1]) - 1, day = parseInt(p[2]);
+  if (new Date(year, month, day) > getBookingDeadline(liveConfig.bookingWindowDays)) {
+    return { slots: [], error: 'Online appointments are available up to 30 days in advance. Please contact Daphna directly to book further ahead.' };
+  }
 
   var hours = (liveConfig.businessHours || {})[new Date(year, month, day).getDay()];
   if (!hours) return { slots: [] };
@@ -355,6 +364,9 @@ function createBooking(data) {
   var durMs      = data.duration * 60000;
   var bufMs      = liveConfig.bufferMinutes * 60000;
   var endTime    = new Date(startTime.getTime() + durMs);
+  if (isNaN(startTime.getTime()) || startTime > getBookingDeadline(liveConfig.bookingWindowDays)) {
+    return { success: false, error: 'Please choose a valid date within the online booking window (up to 30 days). To book further ahead, please contact Daphna directly at (305) 528-5888.' };
+  }
 
   // Enforce minimum advance booking days
   var earliest = new Date();
@@ -570,7 +582,7 @@ function getBookingConfig() {
       businessHours:       parsed.businessHours       || base.businessHours,
       bufferMinutes:       parsed.bufferMinutes        != null ? parsed.bufferMinutes        : base.bufferMinutes,
       slotIntervalMinutes: parsed.slotIntervalMinutes  != null ? parsed.slotIntervalMinutes  : base.slotIntervalMinutes,
-      bookingWindowDays:   parsed.bookingWindowDays    != null ? parsed.bookingWindowDays    : base.bookingWindowDays,
+      bookingWindowDays:   parsed.bookingWindowDays    != null ? Math.min(parsed.bookingWindowDays, 30) : base.bookingWindowDays,
       minAdvanceDays:      parsed.minAdvanceDays       != null ? parsed.minAdvanceDays       : base.minAdvanceDays,
       services:            parsed.services             || base.services
     };
@@ -585,6 +597,10 @@ function getBookingConfig() {
  */
 function saveBookingConfig(data) {
   try {
+    if (data.bookingWindowDays !== undefined &&
+        (!Number.isInteger(data.bookingWindowDays) || data.bookingWindowDays < 7 || data.bookingWindowDays > 30)) {
+      return { ok: false, error: 'Booking window must be a whole number between 7 and 30 days.' };
+    }
     var props = PropertiesService.getScriptProperties();
     var current = getBookingConfig();
 

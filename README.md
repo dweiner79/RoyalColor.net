@@ -49,6 +49,10 @@ The booking system uses a Google Apps Script web app to read/write Google Calend
 - Deploy as: **Google Apps Script → Web App** (execute as you, anyone can access)
 - Features: business-hours availability, 48-hour advance booking, 1-hour buffer between appointments
 
+Online appointments are limited to the next 30 calendar days, including the final day. Desktop and mobile calendars enforce this limit and provide direct-contact links for later appointments. The Apps Script API also enforces it for availability and booking requests; older saved booking windows above 30 days are capped automatically.
+
+Deploy the updated website (including `js/booking-window.js`) and update the live Apps Script deployment to activate both layers. Preserve the existing live backend when applying changes: this local snapshot may differ from the deployed project. Apply the booking-window changes to the existing script, then use **Deploy > Manage deployments > Edit > New version > Deploy**. Changing only website files does not update the Google backend.
+
 ## SEO and Local Visibility Bot
 
 The approval-first bot in `automation/seo_bot.py` runs every Monday through GitHub Actions. It:

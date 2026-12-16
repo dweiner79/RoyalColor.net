@@ -203,8 +203,8 @@
                     </div>
                     <div class="fg">
                         <label>Booking Window (days)</label>
-                        <input type="number" id="ruleWindowDays" min="7" max="365" step="1" placeholder="90">
-                        <small style="color:var(--color-text-muted);font-size:.8rem;">How far into the future customers can book.</small>
+                        <input type="number" id="ruleWindowDays" min="7" max="30" step="1" placeholder="30">
+                        <small style="color:var(--color-text-muted);font-size:.8rem;">Online booking is limited to 30 days ahead. Later appointments must be arranged directly.</small>
                     </div>
                 </div>
                 <div class="fg-row">
@@ -308,7 +308,7 @@ function getDefaultConfig() {
         businessHours: { 1:{start:9,end:14}, 2:{start:9,end:14}, 3:{start:9,end:14}, 4:{start:9,end:14}, 5:{start:9,end:14}, 6:{start:10,end:14} },
         bufferMinutes: 30,
         slotIntervalMinutes: 30,
-        bookingWindowDays: 90,
+        bookingWindowDays: 30,
         minAdvanceDays: 2,
         services: [
             { name:'Color Analysis',    icon:'\uD83C\uDFA8', price:279, priceLabel:'$279',      duration:90,  label:'~90 min',   bookableOnline:true },
@@ -559,7 +559,7 @@ function saveHours() {
 ════════════════════════════════════════════════════ */
 function renderRules() {
     document.getElementById('ruleMinDays').value    = CONFIG.minAdvanceDays    != null ? CONFIG.minAdvanceDays    : 2;
-    document.getElementById('ruleWindowDays').value = CONFIG.bookingWindowDays != null ? CONFIG.bookingWindowDays : 90;
+    document.getElementById('ruleWindowDays').value = CONFIG.bookingWindowDays != null ? Math.min(CONFIG.bookingWindowDays, 30) : 30;
     document.getElementById('ruleBuffer').value     = CONFIG.bufferMinutes     != null ? CONFIG.bufferMinutes     : 30;
     document.getElementById('ruleCalId').value      = CONFIG.calendarId        || 'royalcoloranalysis@gmail.com';
     var sel = document.getElementById('ruleSlotInterval');
@@ -569,7 +569,7 @@ function renderRules() {
 function collectRules() {
     return {
         minAdvanceDays:    parseInt(document.getElementById('ruleMinDays').value)    || 2,
-        bookingWindowDays: parseInt(document.getElementById('ruleWindowDays').value) || 90,
+        bookingWindowDays: parseInt(document.getElementById('ruleWindowDays').value) || 30,
         bufferMinutes:     parseInt(document.getElementById('ruleBuffer').value)     || 30,
         slotIntervalMinutes: parseInt(document.getElementById('ruleSlotInterval').value) || 30,
         calendarId:        document.getElementById('ruleCalId').value.trim()
@@ -579,7 +579,7 @@ function collectRules() {
 function saveRules() {
     var rules = collectRules();
     if (rules.minAdvanceDays < 0)    { showToast('Min advance days cannot be negative.'); return; }
-    if (rules.bookingWindowDays < 7) { showToast('Booking window must be at least 7 days.'); return; }
+    if (rules.bookingWindowDays < 7 || rules.bookingWindowDays > 30) { showToast('Booking window must be between 7 and 30 days.'); return; }
     if (rules.bufferMinutes < 0)     { showToast('Buffer cannot be negative.'); return; }
     if (!rules.calendarId)           { showToast('Calendar ID cannot be empty.'); return; }
     Object.assign(CONFIG, rules);
