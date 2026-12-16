@@ -73,6 +73,7 @@
         .cal-header h3{margin:0;font-size:1.1rem;font-weight:600}
         .cal-nav{background:none;border:none;color:#fff;font-size:1.3rem;cursor:pointer;padding:.25rem .5rem;border-radius:var(--radius-sm);transition:var(--transition)}
         .cal-nav:hover{background:rgba(255,255,255,.2)}
+        .cal-nav:disabled{opacity:.35;cursor:default}
         .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);text-align:center}
         .cal-dow{padding:.6rem 0;font-size:.75rem;font-weight:600;color:var(--color-text-muted);text-transform:uppercase;background:var(--color-cream)}
         .cal-day{padding:.7rem .25rem;font-size:.9rem;border:1px solid transparent;cursor:default;transition:var(--transition);position:relative}
@@ -188,6 +189,8 @@
         </div>
 
         <!-- ═══════ STEP 1 — Choose Service ═══════ -->
+        <p class="text-center" style="color:var(--color-primary);margin-bottom:1.5rem;">Online appointments are available up to 30 days in advance. To book an appointment more than 30 days out, please <a href="mailto:royalcoloranalysis@gmail.com">contact Daphna directly</a> or call <a href="tel:+13055285888">(305) 528-5888</a>.</p>
+
         <div class="booking-panel active" id="panel1">
             <h3 class="text-center" style="margin-bottom:.4rem;">Which service are you interested in?</h3>
             <p class="text-center" style="color:var(--color-text-muted);margin-bottom:2rem;">Select one to continue.</p>
@@ -416,6 +419,7 @@
 <div class="toast" id="toast"></div>
 
 <script src="js/main.js"></script>
+<script src="js/booking-window.js"></script>
 <script src="js/gift-inquiry.js"></script>
 <script>
 /* ====================================================================
@@ -597,6 +601,7 @@ function renderSvcCard(id) {
 
 /* --- Month navigation --- */
 function changeMonth(dir) {
+    if (!rcBookingWindow.containsMonth(S.calYear, S.calMonth + dir)) return;
     S.calMonth += dir;
     if (S.calMonth > 12) { S.calMonth = 1; S.calYear++; }
     if (S.calMonth < 1)  { S.calMonth = 12; S.calYear--; }
@@ -609,6 +614,8 @@ function changeMonth(dir) {
 
 function loadMonth() {
     document.getElementById('calTitle').textContent = MONTHS[S.calMonth - 1] + ' ' + S.calYear;
+    document.getElementById('calPrev').disabled = !rcBookingWindow.containsMonth(S.calYear, S.calMonth - 1);
+    document.getElementById('calNext').disabled = !rcBookingWindow.containsMonth(S.calYear, S.calMonth + 1);
 
     // Check client-side cache first
     var ck = monthCacheKey(S.calYear, S.calMonth, S.svc.dur);
@@ -651,6 +658,7 @@ function prefetchAdjacentMonth() {
     var nextMonth = S.calMonth + 1;
     var nextYear = S.calYear;
     if (nextMonth > 12) { nextMonth = 1; nextYear++; }
+    if (!rcBookingWindow.containsMonth(nextYear, nextMonth)) return;
 
     var ck = monthCacheKey(nextYear, nextMonth, S.svc.dur);
     if (monthCache[ck]) return;  // already cached
@@ -694,7 +702,7 @@ function renderCalendar() {
         var avail = S.availability[key];
         var thisDate = new Date(S.calYear, S.calMonth - 1, day);
         // Client-side: block days less than 2 calendar days away
-        if (thisDate < earliestDate) avail = false;
+        if (thisDate < earliestDate || !rcBookingWindow.containsDate(thisDate)) avail = false;
         var cls = 'cal-day';
 
         if (avail === true) {
@@ -717,6 +725,10 @@ function renderCalendar() {
 }
 
 function pickDate(dateStr) {
+    if (!rcBookingWindow.containsDate(new Date(dateStr + 'T00:00:00'))) {
+        showToast(rcBookingWindow.message, 6000);
+        return;
+    }
     S.selDate = dateStr;
     S.selTime = null;
     document.getElementById('btn2').disabled = true;
@@ -830,6 +842,10 @@ function enterStep4() {
    SUBMIT BOOKING TO GOOGLE CALENDAR (via Apps Script)
    ==================================================================== */
 function submitBooking() {
+    if (!rcBookingWindow.containsDate(new Date(S.selDate + 'T00:00:00'))) {
+        showToast(rcBookingWindow.message, 6000);
+        return;
+    }
     var btn = document.getElementById('confirmBtn');
     btn.disabled = true;
     btn.textContent = 'Confirming…';

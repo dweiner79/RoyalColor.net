@@ -162,6 +162,7 @@
 </div>
 
 <main>
+    <p class="notice"><span>Online appointments are available up to 30 days in advance. To book an appointment more than 30 days out, please <a href="mailto:royalcoloranalysis@gmail.com">contact Daphna directly</a> or <a href="tel:+13055285888">call (305) 528-5888</a>.</span></p>
     <!-- Step 1: Service -->
     <section class="panel active" id="panel1">
         <h1 class="step-title">What would you like to book?</h1>
@@ -265,6 +266,7 @@
 
 <div class="toast" id="toast" role="status"></div>
 
+<script src="js/booking-window.js"></script>
 <script>
 var API = 'https://script.google.com/macros/s/AKfycbw7aqn_R4uni5be3yEq3SjuX-sRbLHfor1BXpXCRQ6ohKllc0NvrY_It2NoZBIJDq--rQ/exec';
 var MIN_ADVANCE_DAYS = 2;
@@ -423,8 +425,8 @@ function cacheKey(y, m) { return y + '-' + m + '-' + S.svc.dur; }
 
 function loadMonth() {
     $('calTitle').textContent = MONTHS[S.calMonth - 1] + ' ' + S.calYear;
-    var now = new Date();
-    $('calPrev').disabled = S.calYear === now.getFullYear() && S.calMonth === now.getMonth() + 1;
+    $('calPrev').disabled = !rcBookingWindow.containsMonth(S.calYear, S.calMonth - 1);
+    $('calNext').disabled = !rcBookingWindow.containsMonth(S.calYear, S.calMonth + 1);
 
     var ck = cacheKey(S.calYear, S.calMonth);
     if (monthCache[ck]) {
@@ -458,6 +460,7 @@ function loadMonth() {
 function prefetchNext() {
     var m = S.calMonth + 1, y = S.calYear;
     if (m > 12) { m = 1; y++; }
+    if (!rcBookingWindow.containsMonth(y, m)) return;
     var ck = cacheKey(y, m);
     if (monthCache[ck]) return;
     fetch(API + '?action=month&year=' + y + '&month=' + m + '&duration=' + S.svc.dur)
@@ -469,6 +472,7 @@ function prefetchNext() {
 $('calPrev').addEventListener('click', function () { changeMonth(-1); });
 $('calNext').addEventListener('click', function () { changeMonth(1); });
 function changeMonth(dir) {
+    if (!rcBookingWindow.containsMonth(S.calYear, S.calMonth + dir)) return;
     S.calMonth += dir;
     if (S.calMonth > 12) { S.calMonth = 1; S.calYear++; }
     if (S.calMonth < 1) { S.calMonth = 12; S.calYear--; }
@@ -493,7 +497,8 @@ function renderCalendar() {
     var anyOpen = false;
     for (var day = 1; day <= count; day++) {
         var key = S.calYear + '-' + pad(S.calMonth) + '-' + pad(day);
-        var open = S.availability[key] === true && new Date(S.calYear, S.calMonth - 1, day) >= earliest;
+        var date = new Date(S.calYear, S.calMonth - 1, day);
+        var open = S.availability[key] === true && date >= earliest && rcBookingWindow.containsDate(date);
         var btn = el('button', 'day' + (open ? ' avail' : '') + (key === S.selDate ? ' sel' : ''), String(day));
         btn.type = 'button';
         btn.disabled = !open;
@@ -507,10 +512,14 @@ function renderCalendar() {
     var body = $('calBody');
     body.innerHTML = '';
     body.appendChild(grid);
-    if (!anyOpen) body.appendChild(el('div', 'cal-msg', 'No open dates this month. Try the next month.'));
+    if (!anyOpen) body.appendChild(el('div', 'cal-msg', 'No open dates this month within the online booking window. Please try another available month or call us.'));
 }
 
 function pickDate(key) {
+    if (!rcBookingWindow.containsDate(parseKey(key))) {
+        toast(rcBookingWindow.message, 6000);
+        return;
+    }
     S.selDate = key;
     S.selTime = null;
     renderCalendar();
@@ -617,6 +626,10 @@ function enterStep4() {
 }
 
 function submitBooking() {
+    if (!rcBookingWindow.containsDate(parseKey(S.selDate))) {
+        toast(rcBookingWindow.message, 6000);
+        return;
+    }
     var btn = $('nextBtn');
     btn.disabled = true;
     btn.textContent = 'Confirming\u2026';
