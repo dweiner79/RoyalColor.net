@@ -100,6 +100,26 @@ test('admin API rejects booking windows exceeding 30 days', () => {
     }
 });
 
+test('Saturdays stay closed despite older saved hours and cannot create calendar events', () => {
+    const { context, events } = setup();
+    assert.equal(context.getBookingConfig().businessHours[6], undefined);
+    assert.equal(context.getBookingConfig().businessHours[5].start, 9);
+    assert.equal(context.getAvailableSlots('2027-01-09', 90).slots.length, 0);
+    const month = context.getMonthWithSlots(2027, 1, 90);
+    assert.equal(month.availability['2027-01-09'], false);
+    assert.equal(month.slots['2027-01-09'], undefined);
+    assert.equal(month.availability['2027-01-08'], true);
+    const result = context.createBooking(booking('2027-01-09'));
+    assert.equal(result.success, false);
+    assert.match(result.error, /Saturdays/);
+    assert.equal(events.length, 0);
+    assert.equal(context.createBooking(booking('2027-01-08')).success, true);
+    assert.equal(events.length, 3);
+    const save = context.saveBookingConfig({ businessHours: { 6: { start: 10, end: 14 } } });
+    assert.equal(save.ok, false);
+    assert.match(save.error, /Saturdays/);
+});
+
 test('calendar navigation spans only months intersecting the next 30 days', () => {
     const { context } = setup();
     assert.equal(context.rcBookingWindow.containsMonth(2026, 11), false);
@@ -132,7 +152,7 @@ for (const name of ['booking.html', 'booking-mobile.html']) {
         context.pickDate = () => {};
         context.parseKey = key => new Date(key + 'T00:00:00');
         context.MIN_ADVANCE_DAYS = 2;
-        context.S = { calYear: 2027, calMonth: 1, availability: { '2027-01-15': true, '2027-01-16': true } };
+        context.S = { calYear: 2027, calMonth: 1, availability: { '2027-01-08': true, '2027-01-09': true, '2027-01-15': true, '2027-01-16': true } };
         for (const fn of ['renderCalendar', 'submitBooking', 'changeMonth']) {
             const source = html.match(new RegExp('function ' + fn + '\\([^)]*\\) \\{[\\s\\S]*?\\n\\}'))[0];
             vm.runInContext(source, context);
@@ -141,16 +161,24 @@ for (const name of ['booking.html', 'booking-mobile.html']) {
         if (name === 'booking.html') {
             assert.match(elements.calBody.innerHTML, /pickDate\('2027-01-15'\)/);
             assert.doesNotMatch(elements.calBody.innerHTML, /pickDate\('2027-01-16'\)/);
+            assert.match(elements.calBody.innerHTML, /pickDate\('2027-01-08'\)/);
+            assert.doesNotMatch(elements.calBody.innerHTML, /pickDate\('2027-01-09'\)/);
         } else {
             const days = elements.calBody.children[0].children.filter(child => child.tag === 'button');
             assert.equal(days[14].disabled, false);
             assert.equal(days[15].disabled, true);
+            assert.equal(days[7].disabled, false);
+            assert.equal(days[8].disabled, true);
         }
         let warning;
         context.showToast = context.toast = message => { warning = message; };
         context.S.selDate = '2027-01-16';
         context.submitBooking();
         assert.match(warning, /30 days/);
+        warning = undefined;
+        context.S.selDate = '2027-01-09';
+        context.submitBooking();
+        assert.match(warning, /Saturdays/);
         context.changeMonth(1);
         assert.equal(context.S.calMonth, 1);
     });

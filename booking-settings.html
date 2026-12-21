@@ -305,7 +305,7 @@ function showTabs() {
 function getDefaultConfig() {
     return {
         calendarId: 'royalcoloranalysis@gmail.com',
-        businessHours: { 1:{start:9,end:14}, 2:{start:9,end:14}, 3:{start:9,end:14}, 4:{start:9,end:14}, 5:{start:9,end:14}, 6:{start:10,end:14} },
+        businessHours: { 1:{start:9,end:14}, 2:{start:9,end:14}, 3:{start:9,end:14}, 4:{start:9,end:14}, 5:{start:9,end:14} },
         bufferMinutes: 30,
         slotIntervalMinutes: 30,
         bookingWindowDays: 30,
@@ -467,29 +467,32 @@ function renderHours() {
 
     DAYS.forEach(function(d) {
         var h = bh[d.key];
-        var isOpen = !!h;
+        var isOpen = d.key !== 6 && !!h;
         var startVal = h ? pad(h.start) + ':00' : '09:00';
         var endVal   = h ? pad(h.end)   + ':00' : '14:00';
 
         var chk  = document.createElement('input');
         chk.type = 'checkbox';
         chk.checked = isOpen;
+        chk.disabled = d.key === 6;
         chk.dataset.day = d.key;
         chk.addEventListener('change', function() { toggleDayRow(d.key, this.checked); });
 
         var lbl = document.createElement('span');
         lbl.className = 'day-label';
-        lbl.textContent = d.label;
+        lbl.textContent = d.key === 6 ? 'Saturday (no online bookings)' : d.label;
 
         var startInput = document.createElement('input');
         startInput.type = 'time';
         startInput.id = 'start_' + d.key;
         startInput.value = startVal;
+        startInput.disabled = d.key === 6;
 
         var endInput = document.createElement('input');
         endInput.type = 'time';
         endInput.id = 'end_' + d.key;
         endInput.value = endVal;
+        endInput.disabled = d.key === 6;
 
         // Wrap in day-row divs so we can grey-out when closed
         var rowChk  = document.createElement('div');
@@ -533,7 +536,7 @@ function collectHours() {
     var bh = {};
     DAYS.forEach(function(d) {
         var chk = document.querySelector('input[type="checkbox"][data-day="' + d.key + '"]');
-        if (chk && chk.checked) {
+        if (d.key !== 6 && chk && chk.checked) {
             var startEl = document.getElementById('start_' + d.key);
             var endEl   = document.getElementById('end_' + d.key);
             var sh = parseInt((startEl.value || '09:00').split(':')[0]);
