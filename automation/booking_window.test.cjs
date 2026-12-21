@@ -100,6 +100,21 @@ test('admin API rejects booking windows exceeding 30 days', () => {
     }
 });
 
+test('Sunday availability and booking work while saved Sunday hours remain configurable', () => {
+    const { context, events } = setup();
+    assert.equal(context.rcBookingWindow.containsDate(new Date('2027-01-10T09:00:00')), true);
+    assert.equal(context.getMonthWithSlots(2027, 1, 90).availability['2027-01-10'], true);
+    assert.ok(context.getAvailableSlots('2027-01-10', 90).slots.length > 0);
+    assert.equal(context.createBooking(booking('2027-01-10', '09:00')).success, true);
+    assert.equal(events.length, 3);
+    context.PropertiesService.getScriptProperties = () => ({ getProperty: () => null });
+    assert.equal(context.getBookingConfig().businessHours[0].start, 9);
+    context.PropertiesService.getScriptProperties = () => ({
+        getProperty: () => JSON.stringify({ businessHours: { 0: null, 1: { start: 9, end: 14 } } })
+    });
+    assert.equal(context.getAvailableSlots('2027-01-10', 90).slots.length, 0);
+});
+
 test('Saturdays stay closed despite older saved hours and cannot create calendar events', () => {
     const { context, events } = setup();
     assert.equal(context.getBookingConfig().businessHours[6], undefined);
