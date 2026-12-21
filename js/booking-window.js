@@ -9,7 +9,7 @@ var rcBookingWindow = (function () {
     }
 
     function containsDate(date) {
-        return !isNaN(date.getTime()) && date <= latestDate();
+        return !isNaN(date.getTime()) && date.getDay() !== 6 && date <= latestDate();
     }
 
     function containsMonth(year, month) {
@@ -21,6 +21,6 @@ var rcBookingWindow = (function () {
     return {
         containsDate: containsDate,
         containsMonth: containsMonth,
-        message: 'Online appointments are available up to 30 days in advance. To book further ahead, please contact Daphna directly at (305) 528-5888.'
+        message: 'Saturdays are not available for online booking. Online appointments are available up to 30 days in advance. To book further ahead, please contact Daphna directly at (305) 528-5888.'
     };
 })();

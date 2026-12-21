@@ -50,8 +50,8 @@ var CONFIG = {
     2: { start: 9, end: 14 },   // Tuesday
     3: { start: 9, end: 14 },   // Wednesday
     4: { start: 9, end: 14 },   // Thursday
-    5: { start: 9, end: 14 },   // Friday
-    6: { start: 10, end: 14 }   // Saturday  10 am – 2 pm
+    5: { start: 9, end: 14 }    // Friday
+    // 6 (Saturday) — no online bookings
     // 0 (Sunday) — closed
   },
 
@@ -202,6 +202,12 @@ function checkAdmin(idToken) {
 
 function getBusinessHours(dayOfWeek) {
   return CONFIG.BUSINESS_HOURS[dayOfWeek] || null;
+}
+
+function getOnlineBusinessHours(hours) {
+  var onlineHours = Object.assign({}, hours);
+  delete onlineHours[6];
+  return onlineHours;
 }
 
 function getBookingDeadline(windowDays) {
@@ -366,6 +372,9 @@ function createBooking(data) {
   var endTime    = new Date(startTime.getTime() + durMs);
   if (isNaN(startTime.getTime()) || startTime > getBookingDeadline(liveConfig.bookingWindowDays)) {
     return { success: false, error: 'Please choose a valid date within the online booking window (up to 30 days). To book further ahead, please contact Daphna directly at (305) 528-5888.' };
+  }
+  if (startTime.getDay() === 6) {
+    return { success: false, error: 'Saturdays are not available for online booking. Please choose another day.' };
   }
 
   // Enforce minimum advance booking days
@@ -566,7 +575,7 @@ function getBookingConfig() {
   var stored = props.getProperty('BOOKING_CONFIG');
   var base = {
     calendarId:          CONFIG.CALENDAR_ID,
-    businessHours:       CONFIG.BUSINESS_HOURS,
+    businessHours:       getOnlineBusinessHours(CONFIG.BUSINESS_HOURS),
     bufferMinutes:       CONFIG.BUFFER_MINUTES,
     slotIntervalMinutes: CONFIG.SLOT_INTERVAL_MINUTES,
     bookingWindowDays:   CONFIG.BOOKING_WINDOW_DAYS,
@@ -579,7 +588,7 @@ function getBookingConfig() {
     // Merge — stored values override defaults
     return {
       calendarId:          parsed.calendarId          || base.calendarId,
-      businessHours:       parsed.businessHours       || base.businessHours,
+      businessHours:       getOnlineBusinessHours(parsed.businessHours || base.businessHours),
       bufferMinutes:       parsed.bufferMinutes        != null ? parsed.bufferMinutes        : base.bufferMinutes,
       slotIntervalMinutes: parsed.slotIntervalMinutes  != null ? parsed.slotIntervalMinutes  : base.slotIntervalMinutes,
       bookingWindowDays:   parsed.bookingWindowDays    != null ? Math.min(parsed.bookingWindowDays, 30) : base.bookingWindowDays,
@@ -597,6 +606,9 @@ function getBookingConfig() {
  */
 function saveBookingConfig(data) {
   try {
+    if (data.businessHours && data.businessHours[6]) {
+      return { ok: false, error: 'Saturdays are not available for online booking.' };
+    }
     if (data.bookingWindowDays !== undefined &&
         (!Number.isInteger(data.bookingWindowDays) || data.bookingWindowDays < 7 || data.bookingWindowDays > 30)) {
       return { ok: false, error: 'Booking window must be a whole number between 7 and 30 days.' };
