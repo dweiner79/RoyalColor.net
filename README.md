@@ -53,6 +53,8 @@ Online appointments are limited to the next 30 calendar days, including the fina
 
 Saturdays are unavailable for online booking on both desktop and mobile. The API excludes Saturdays even if older saved business hours include them, rejects Saturday booking requests, and prevents enabling Saturdays in booking settings. Existing calendar appointments are not changed.
 
+Sunday online booking is supported, with default hours of 9 a.m. to 2 p.m. Sunday hours can be adjusted in booking settings. When updating an existing deployment, enable Sunday in its saved business hours as well; saved settings override defaults.
+
 Deploy the updated website (including `js/booking-window.js`) and update the live Apps Script deployment to activate both layers. Preserve the existing live backend when applying changes: this local snapshot may differ from the deployed project. Apply the booking-window changes to the existing script, then use **Deploy > Manage deployments > Edit > New version > Deploy**. Changing only website files does not update the Google backend.
 
 ## SEO and Local Visibility Bot

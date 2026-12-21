@@ -46,13 +46,13 @@ var CONFIG = {
   // Business hours per day-of-week (0 = Sunday … 6 = Saturday)
   // Omit a day or set to null to mark it as closed.
   BUSINESS_HOURS: {
+    0: { start: 9, end: 14 },   // Sunday
     1: { start: 9, end: 14 },   // Monday    9 am – 2 pm
     2: { start: 9, end: 14 },   // Tuesday
     3: { start: 9, end: 14 },   // Wednesday
     4: { start: 9, end: 14 },   // Thursday
     5: { start: 9, end: 14 }    // Friday
     // 6 (Saturday) — no online bookings
-    // 0 (Sunday) — closed
   },
 
   BUFFER_MINUTES: 30,           // 30 min travel block before & after each appointment
