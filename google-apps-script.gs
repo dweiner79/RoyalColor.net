@@ -159,22 +159,61 @@ function doPost(e) {
 
 // ============ CUSTOMER PAYMENT TRACKER ============
 
+var PAYMENT_HEADERS = ['Customer', 'Service', 'Total charge', 'Total received', 'Still owed', '_Record ID', '_Version', '_Signature'];
+
 function paymentSheet() {
   var properties = PropertiesService.getScriptProperties();
   var id = properties.getProperty('PAYMENTS_SHEET_ID');
   var spreadsheet;
+  var created = false;
   if (id) {
     spreadsheet = SpreadsheetApp.openById(id);
   } else {
     spreadsheet = SpreadsheetApp.create('Royal Color Customer Payments');
     spreadsheet.getSheets()[0].setName('Payments');
-    spreadsheet.getSheets()[0].appendRow(['Payment record (JSON)']);
-    SpreadsheetApp.flush();
+    created = true;
     properties.setProperty('PAYMENTS_SHEET_ID', spreadsheet.getId());
   }
   var sheet = spreadsheet.getSheetByName('Payments');
+  if (!sheet && created) sheet = spreadsheet.getSheets()[0];
   if (!sheet) throw new Error('Payments sheet is missing.');
+  var firstCell = sheet.getLastRow() ? sheet.getRange(1, 1).getValue() : '';
+  if (firstCell === 'Payment record (JSON)') {
+    var legacyRecords = readLegacyPaymentRows(sheet);
+    var backupName = 'Payments_JSON_Backup';
+    if (spreadsheet.getSheetByName(backupName)) backupName += '_' + Date.now();
+    sheet.setName(backupName);
+    sheet = spreadsheet.insertSheet('Payments');
+    initializePaymentSheet(sheet);
+    legacyRecords.forEach(function (record, index) {
+      writePaymentRow(sheet, index + 2, record);
+    });
+    SpreadsheetApp.flush();
+  } else if (sheet.getLastRow() === 0) {
+    initializePaymentSheet(sheet);
+  } else {
+    validatePaymentHeaders(sheet);
+  }
   return sheet;
+}
+
+function initializePaymentSheet(sheet) {
+  sheet.getRange(1, 1, 1, PAYMENT_HEADERS.length).setValues([PAYMENT_HEADERS]);
+  sheet.setFrozenRows(1);
+  sheet.setColumnWidth(1, 220);
+  sheet.setColumnWidth(2, 180);
+  sheet.setColumnWidth(3, 130);
+  sheet.setColumnWidth(4, 140);
+  sheet.setColumnWidth(5, 130);
+  sheet.hideColumns(6, 3);
+  if (!sheet.getFilter()) sheet.getRange(1, 1, sheet.getMaxRows(), PAYMENT_HEADERS.length).createFilter();
+}
+
+function validatePaymentHeaders(sheet) {
+  var headers = sheet.getRange(1, 1, 1, PAYMENT_HEADERS.length).getValues()[0];
+  if (PAYMENT_HEADERS.some(function (header, index) { return headers[index] !== header; })) {
+    throw new Error('The Payments sheet headers were changed. Restore the original column headings before continuing.');
+  }
 }
 
 function withPaymentSheet(callback) {
@@ -187,25 +226,154 @@ function withPaymentSheet(callback) {
   }
 }
 
-function readPaymentRows(sheet) {
+function paymentSignature(record) {
+  return JSON.stringify([record.name, record.service, record.totalCents, record.paidCents]);
+}
+
+function validatePaymentRecord(record) {
+  if (!record || typeof record.id !== 'string' || !record.id ||
+      typeof record.name !== 'string' || !record.name.trim() ||
+      typeof record.service !== 'string' ||
+      !Number.isSafeInteger(record.totalCents) || !Number.isSafeInteger(record.paidCents) ||
+      !Number.isSafeInteger(record.version) || record.totalCents < 0 ||
+      record.paidCents < 0 || record.paidCents > record.totalCents ||
+      record.totalCents > 100000000 || record.version < 1 ||
+      record.name.length > 200 || record.service.length > 200) {
+    throw new Error('A payment record is invalid. Check the payments spreadsheet.');
+  }
+  return record;
+}
+
+function amountToCents(value, rowNumber, fieldName) {
+  var cents;
+  if (typeof value === 'number' && isFinite(value)) {
+    cents = Math.round(value * 100);
+    if (Math.abs(value * 100 - cents) > 0.000001) cents = NaN;
+  } else if (typeof value === 'string' && /^\d+(?:\.\d{1,2})?$/.test(value.trim())) {
+    var parts = value.trim().split('.');
+    cents = Number(parts[0]) * 100 + Number((parts[1] || '').padEnd(2, '0'));
+  }
+  if (!Number.isSafeInteger(cents) || cents < 0 || cents > 100000000) {
+    throw new Error('Row ' + rowNumber + ': ' + fieldName + ' must be from 0 to 1,000,000 with at most two decimal places.');
+  }
+  return cents;
+}
+
+function readLegacyPaymentRows(sheet) {
   var count = sheet.getLastRow() - 1;
   if (count <= 0) return [];
+  var seen = Object.create(null);
   return sheet.getRange(2, 1, count, 1).getValues().map(function (row) {
-    var record = JSON.parse(row[0]);
-    if (!record || typeof record.id !== 'string' || typeof record.name !== 'string' ||
-        typeof record.service !== 'string' || !Number.isSafeInteger(record.totalCents) ||
-        !Number.isSafeInteger(record.paidCents) || !Number.isSafeInteger(record.version) ||
-        record.totalCents < 0 || record.paidCents < 0 || record.paidCents > record.totalCents ||
-        record.totalCents > 100000000 || record.version < 1) {
-      throw new Error('A payment record is invalid. Check the payments spreadsheet.');
+    var record;
+    try {
+      record = JSON.parse(row[0]);
+    } catch (error) {
+      throw new Error('A legacy payment record is invalid. The original data was left unchanged.');
     }
+    validatePaymentRecord(record);
+    if (seen[record.id]) throw new Error('A legacy payment record ID is duplicated. The original data was left unchanged.');
+    seen[record.id] = true;
     return record;
   });
 }
 
+function writePaymentRow(sheet, rowNumber, record) {
+  validatePaymentRecord(record);
+  sheet.getRange(rowNumber, 1, 1, 2).setNumberFormat('@');
+  sheet.getRange(rowNumber, 6).setNumberFormat('@');
+  sheet.getRange(rowNumber, 8).setNumberFormat('@');
+  sheet.getRange(rowNumber, 1, 1, PAYMENT_HEADERS.length).setValues([[
+    record.name,
+    record.service,
+    record.totalCents / 100,
+    record.paidCents / 100,
+    '',
+    record.id,
+    record.version,
+    paymentSignature(record)
+  ]]);
+  sheet.getRange(rowNumber, 3, 1, 3).setNumberFormat('$#,##0.00');
+  sheet.getRange(rowNumber, 5).setFormula('=C' + rowNumber + '-D' + rowNumber);
+}
+
+function readPaymentRows(sheet) {
+  var count = sheet.getLastRow() - 1;
+  if (count <= 0) return [];
+  var range = sheet.getRange(2, 1, count, PAYMENT_HEADERS.length);
+  var values = range.getValues();
+  var formulas = range.getFormulas();
+  var seen = Object.create(null);
+  var records = [];
+  values.forEach(function (row, index) {
+    var rowNumber = index + 2;
+    if (formulas[index].some(function (formula, column) { return column !== 4 && !!formula; })) {
+      throw new Error('Row ' + rowNumber + ': only the balance column may contain a formula.');
+    }
+    if (row.slice(0, 4).every(function (value) { return value === '' || value === null; })) {
+      if (row.slice(5, 8).some(function (value) { return value !== '' && value !== null; })) {
+        throw new Error('Row ' + rowNumber + ': clear the record metadata only by deleting the full row.');
+      }
+      return;
+    }
+    var name = typeof row[0] === 'string' ? row[0].trim() : '';
+    var service = row[1] === '' || row[1] === null ? '' : row[1];
+    if (!name || name.length > 200 || typeof service !== 'string' || service.length > 200) {
+      throw new Error('Row ' + rowNumber + ': enter a customer name and a service of up to 200 characters.');
+    }
+    var totalCents = amountToCents(row[2], rowNumber, 'Total charge');
+    var paidCents = amountToCents(row[3], rowNumber, 'Total received');
+    if (paidCents > totalCents) {
+      throw new Error('Row ' + rowNumber + ': total received cannot exceed the total charge.');
+    }
+    var hasId = typeof row[5] === 'string' && row[5] !== '';
+    if (hasId && (!Number.isSafeInteger(row[6]) || row[6] < 1 ||
+        typeof row[7] !== 'string' || !row[7])) {
+      throw new Error('Row ' + rowNumber + ': the hidden record metadata is invalid.');
+    }
+    if (!hasId && (row[6] !== '' && row[6] !== null || row[7] !== '' && row[7] !== null)) {
+      throw new Error('Row ' + rowNumber + ': leave hidden record columns blank when adding a new customer.');
+    }
+    var record = {
+      id: hasId ? row[5] : Utilities.getUuid(),
+      version: hasId ? row[6] : 1,
+      name: name,
+      service: service.trim(),
+      totalCents: totalCents,
+      paidCents: paidCents,
+      rowNumber: rowNumber
+    };
+    validatePaymentRecord(record);
+    if (seen[record.id]) throw new Error('Row ' + rowNumber + ': duplicate payment record ID.');
+    seen[record.id] = true;
+    var signature = paymentSignature(record);
+    if (hasId && row[7] !== signature) record.version++;
+    if (!Number.isSafeInteger(record.version)) {
+      throw new Error('Row ' + rowNumber + ': the record version is invalid.');
+    }
+    if (row[5] !== record.id || row[6] !== record.version || row[7] !== signature) {
+      sheet.getRange(rowNumber, 6, 1, 3).setValues([[record.id, record.version, signature]]);
+    }
+    if (formulas[index][4] !== '=C' + rowNumber + '-D' + rowNumber) {
+      sheet.getRange(rowNumber, 5).setFormula('=C' + rowNumber + '-D' + rowNumber);
+    }
+    records.push(record);
+  });
+  return records;
+}
+
 function listPaymentRecords() {
   return withPaymentSheet(function (sheet) {
-    return { ok: true, records: readPaymentRows(sheet) };
+    var records = readPaymentRows(sheet).map(function (record) {
+      return {
+        id: record.id,
+        version: record.version,
+        name: record.name,
+        service: record.service,
+        totalCents: record.totalCents,
+        paidCents: record.paidCents
+      };
+    });
+    return { ok: true, records: records, spreadsheetUrl: sheet.getParent().getUrl() };
   });
 }
 
@@ -243,8 +411,8 @@ function savePaymentRecord(data) {
       totalCents: data.totalCents,
       paidCents: data.paidCents
     };
-    if (index < 0) sheet.appendRow([JSON.stringify(record)]);
-    else sheet.getRange(index + 2, 1).setValue(JSON.stringify(record));
+    var rowNumber = index < 0 ? sheet.getLastRow() + 1 : rows[index].rowNumber;
+    writePaymentRow(sheet, rowNumber, record);
     SpreadsheetApp.flush();
     return { ok: true, record: record };
   });
@@ -254,7 +422,7 @@ function syncPaymentRecords(data) {
   if (!Array.isArray(data.records) || !data.records.length || data.records.length > 1000) {
     return { ok: false, error: 'The workbook must contain between 1 and 1,000 customer rows.' };
   }
-  var seen = {};
+  var seen = Object.create(null);
   var incoming = [];
   for (var i = 0; i < data.records.length; i++) {
     var item = data.records[i];
@@ -270,7 +438,7 @@ function syncPaymentRecords(data) {
   }
   return withPaymentSheet(function (sheet) {
     var rows = readPaymentRows(sheet);
-    var positions = {};
+    var positions = Object.create(null);
     rows.forEach(function (record, index) { positions[record.id] = index + 1; });
     for (var j = 0; j < incoming.length; j++) {
       var update = incoming[j];
@@ -283,16 +451,42 @@ function syncPaymentRecords(data) {
         return { ok: false, error: 'A customer was deleted or the workbook is invalid. No changes were saved.' };
       }
     }
+    var updatedRows = rows.map(function (record) {
+      return {
+        id: record.id,
+        version: record.version,
+        name: record.name,
+        service: record.service,
+        totalCents: record.totalCents,
+        paidCents: record.paidCents
+      };
+    });
     incoming.forEach(function (update) {
       var record = { id: update.id, version: update.version + 1, name: update.name,
         service: update.service, totalCents: update.totalCents, paidCents: update.paidCents };
       var position = positions[update.id];
-      if (position) rows[position - 1] = record;
-      else rows.push(record);
+      if (position) updatedRows[position - 1] = record;
+      else updatedRows.push(record);
     });
-    var requiredRows = rows.length + 1;
+    var requiredRows = updatedRows.length + 1;
     if (sheet.getMaxRows() < requiredRows) sheet.insertRowsAfter(sheet.getMaxRows(), requiredRows - sheet.getMaxRows());
-    sheet.getRange(2, 1, rows.length, 1).setValues(rows.map(function (row) { return [JSON.stringify(row)]; }));
+    sheet.getRange(2, 1, updatedRows.length, 2).setNumberFormat('@');
+    sheet.getRange(2, 6, updatedRows.length, 1).setNumberFormat('@');
+    sheet.getRange(2, 8, updatedRows.length, 1).setNumberFormat('@');
+    sheet.getRange(2, 1, updatedRows.length, PAYMENT_HEADERS.length).setValues(updatedRows.map(function (record, index) {
+      var rowNumber = index + 2;
+      return [
+        record.name,
+        record.service,
+        record.totalCents / 100,
+        record.paidCents / 100,
+        '=C' + rowNumber + '-D' + rowNumber,
+        record.id,
+        record.version,
+        paymentSignature(record)
+      ];
+    }));
+    sheet.getRange(2, 3, updatedRows.length, 3).setNumberFormat('$#,##0.00');
     SpreadsheetApp.flush();
     return { ok: true, count: incoming.length };
   });
@@ -305,7 +499,7 @@ function deletePaymentRecord(data) {
     if (index < 0 || rows[index].version !== data.version) {
       return { ok: false, error: 'This record changed or was deleted. Refresh and try again.' };
     }
-    sheet.deleteRow(index + 2);
+    sheet.deleteRow(rows[index].rowNumber);
     SpreadsheetApp.flush();
     return { ok: true };
   });
