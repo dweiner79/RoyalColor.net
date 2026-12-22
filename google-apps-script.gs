@@ -137,6 +137,12 @@ function doPost(e) {
     } else if (data.type === 'deleteLead') {
       // Admin deletes a lead by timestamp
       result = !checkAdmin(data.idToken) ? { ok: false, error: 'unauthorized' } : deleteLead(data);
+    } else if (data.type === 'adminPayments') {
+      result = !checkAdmin(data.idToken) ? { error: 'unauthorized' } : listPaymentRecords();
+    } else if (data.type === 'savePayment') {
+      result = !checkAdmin(data.idToken) ? { error: 'unauthorized' } : savePaymentRecord(data);
+    } else if (data.type === 'deletePayment') {
+      result = !checkAdmin(data.idToken) ? { error: 'unauthorized' } : deletePaymentRecord(data);
     } else {
       // Booking request
       result = createBooking(data);
@@ -147,6 +153,106 @@ function doPost(e) {
 
   return ContentService.createTextOutput(JSON.stringify(result))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+// ============ CUSTOMER PAYMENT TRACKER ============
+
+function paymentSheet() {
+  var properties = PropertiesService.getScriptProperties();
+  var id = properties.getProperty('PAYMENTS_SHEET_ID');
+  var spreadsheet;
+  if (id) {
+    spreadsheet = SpreadsheetApp.openById(id);
+  } else {
+    spreadsheet = SpreadsheetApp.create('Royal Color Customer Payments');
+    spreadsheet.getSheets()[0].setName('Payments');
+    spreadsheet.getSheets()[0].appendRow(['Payment record (JSON)']);
+    SpreadsheetApp.flush();
+    properties.setProperty('PAYMENTS_SHEET_ID', spreadsheet.getId());
+  }
+  var sheet = spreadsheet.getSheetByName('Payments');
+  if (!sheet) throw new Error('Payments sheet is missing.');
+  return sheet;
+}
+
+function withPaymentSheet(callback) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    return callback(paymentSheet());
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function readPaymentRows(sheet) {
+  var count = sheet.getLastRow() - 1;
+  if (count <= 0) return [];
+  return sheet.getRange(2, 1, count, 1).getValues().map(function (row) {
+    var record = JSON.parse(row[0]);
+    if (!record || typeof record.id !== 'string' || typeof record.name !== 'string' ||
+        typeof record.service !== 'string' || !Number.isSafeInteger(record.totalCents) ||
+        !Number.isSafeInteger(record.paidCents) || !Number.isSafeInteger(record.version) ||
+        record.totalCents < 0 || record.paidCents < 0 || record.paidCents > record.totalCents ||
+        record.totalCents > 100000000 || record.version < 1) {
+      throw new Error('A payment record is invalid. Check the payments spreadsheet.');
+    }
+    return record;
+  });
+}
+
+function listPaymentRecords() {
+  return withPaymentSheet(function (sheet) {
+    return { ok: true, records: readPaymentRows(sheet) };
+  });
+}
+
+function savePaymentRecord(data) {
+  var name = typeof data.name === 'string' ? data.name.trim() : '';
+  var service = typeof data.service === 'string' ? data.service.trim() : '';
+  if (!name || name.length > 200 || service.length > 200) {
+    return { ok: false, error: 'Enter a customer name (up to 200 characters) and a service of up to 200 characters.' };
+  }
+  if (!Number.isSafeInteger(data.totalCents) || !Number.isSafeInteger(data.paidCents) ||
+      data.totalCents < 0 || data.totalCents > 100000000 || data.paidCents < 0 ||
+      data.paidCents > data.totalCents) {
+    return { ok: false, error: 'Enter valid amounts; received cannot exceed the total and the total cannot exceed $1,000,000.' };
+  }
+  return withPaymentSheet(function (sheet) {
+    var rows = readPaymentRows(sheet);
+    var index = -1;
+    if (data.id) {
+      index = rows.findIndex(function (record) { return record.id === data.id; });
+      if (index < 0 || rows[index].version !== data.version) {
+        return { ok: false, error: 'This record changed or was deleted. Refresh and try again.' };
+      }
+    }
+    var record = {
+      id: index < 0 ? Utilities.getUuid() : rows[index].id,
+      version: index < 0 ? 1 : rows[index].version + 1,
+      name: name,
+      service: service,
+      totalCents: data.totalCents,
+      paidCents: data.paidCents
+    };
+    if (index < 0) sheet.appendRow([JSON.stringify(record)]);
+    else sheet.getRange(index + 2, 1).setValue(JSON.stringify(record));
+    SpreadsheetApp.flush();
+    return { ok: true, record: record };
+  });
+}
+
+function deletePaymentRecord(data) {
+  return withPaymentSheet(function (sheet) {
+    var rows = readPaymentRows(sheet);
+    var index = rows.findIndex(function (record) { return record.id === data.id; });
+    if (index < 0 || rows[index].version !== data.version) {
+      return { ok: false, error: 'This record changed or was deleted. Refresh and try again.' };
+    }
+    sheet.deleteRow(index + 2);
+    SpreadsheetApp.flush();
+    return { ok: true };
+  });
 }
 
 // ============ ADMIN AUTHENTICATION ============

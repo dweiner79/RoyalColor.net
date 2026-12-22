@@ -57,6 +57,12 @@ Sunday online booking is supported, with default hours of 9 a.m. to 2 p.m. Sunda
 
 Deploy the updated website (including `js/booking-window.js`) and update the live Apps Script deployment to activate both layers. Preserve the existing live backend when applying changes: this local snapshot may differ from the deployed project. Apply the booking-window changes to the existing script, then use **Deploy > Manage deployments > Edit > New version > Deploy**. Changing only website files does not update the Google backend.
 
+### Customer Payment Tracker
+
+The Admin Hub links to Customer Payments. Add each customer and service manually, enter the total charge and the **combined** deposits and payments received, and edit that received total when more money arrives. The tracker shows the remaining balance and totals across all entries. It does not import bookings, process payments, sync with Excel, or maintain a history of individual payments.
+
+The tracker uses the existing authorized Google admin sign-in and creates a separate Google spreadsheet on first use; its ID is stored in the `PAYMENTS_SHEET_ID` script property. Keep that spreadsheet private and retain it for backup. The live Apps Script project stores the tracker functions in a separate `Payments` script file; the repository keeps the same functions in `google-apps-script.gs`. Update the existing functions rather than adding duplicates, and preserve unrelated live code. Ensure the existing `GOOGLE_CLIENT_ID` and `ALLOWED_EMAILS` properties are configured, authorize Sheets access if prompted, then deploy a new web-app version and publish the website files. Publishing only the website will not update the Google backend.
+
 ## SEO and Local Visibility Bot
 
 The approval-first bot in `automation/seo_bot.py` runs every Monday through GitHub Actions. It:
