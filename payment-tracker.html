@@ -90,8 +90,20 @@
             </table>
         </div>
     </section>
+    <section class="card">
+        <h2>Work in Excel</h2>
+        <p>Download your customers, edit or add rows in Excel, save the workbook, then select it here to sync your changes. This is a manual sync, not automatic.</p>
+        <p class="help">After syncing, download a fresh workbook before making more changes. Add new customers after the original rows. Removing a row from Excel does not delete it from the site; use Delete above instead. Do not change the column headings, record IDs, versions, or the _Tracker sheet.</p>
+        <div class="form-actions"><button type="button" id="excelDownload">Download Excel workbook</button></div>
+        <label for="excelFile" style="margin-top:1rem;">Select edited Excel workbook to sync</label>
+        <input type="file" id="excelFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+        <p id="excelStatus" role="status" aria-live="polite"></p>
+    </section>
 </main>
 <script src="js/admin-auth.js"></script>
+<script src="js/vendor/read-excel-file.min.js"></script>
+<script src="js/vendor/write-excel-file.min.js"></script>
+<script src="js/payment-excel.js"></script>
 <script src="js/payment-tracker.js"></script>
 </body>
 </html>

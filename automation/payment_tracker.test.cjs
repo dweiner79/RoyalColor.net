@@ -17,10 +17,13 @@ function setup() {
         setName(value) { name = value; },
         appendRow(row) { rows.push(row); },
         getLastRow() { return rows.length; },
+        getMaxRows() { return 1000; },
+        insertRowsAfter() {},
         getRange(row, column, count = 1) {
             return {
                 getValues: () => rows.slice(row - 1, row - 1 + count),
-                setValue: value => { rows[row - 1][column - 1] = value; }
+                setValue: value => { rows[row - 1][column - 1] = value; },
+                setValues: values => values.forEach((value, index) => { rows[row - 1 + index] = value; })
             };
         },
         deleteRow(row) { rows.splice(row - 1, 1); }
@@ -77,7 +80,7 @@ test('authenticated records persist, update in cents, and delete with optimistic
 test('customer payment actions reject unauthorized requests without accessing the sheet', () => {
     const { context, rows } = setup();
     context.checkAdmin = () => false;
-    for (const type of ['adminPayments', 'savePayment', 'deletePayment']) {
+    for (const type of ['adminPayments', 'savePayment', 'deletePayment', 'syncPayments']) {
         assert.equal(post(context, { type }).error, 'unauthorized');
     }
     assert.equal(rows.length, 0);
@@ -110,7 +113,7 @@ test('tracker displays balances and saves edited cumulative payments', async () 
     }
     const ids = ['paymentForm', 'save', 'refresh', 'recordRows', 'formTitle', 'cancel', 'formError',
         'totalCharged', 'totalReceived', 'totalOwed', 'records', 'status', 'customerName', 'service',
-        'total', 'paid', 'signOut', 'authLogin', 'tracker', 'loginError'];
+        'total', 'paid', 'signOut', 'authLogin', 'tracker', 'loginError', 'excelDownload', 'excelFile'];
     const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
     let record = { id: '1', version: 1, name: 'Customer', service: 'Color', totalCents: 25025, paidCents: 5000 };
     let saved;
@@ -145,4 +148,50 @@ test('tracker displays balances and saves edited cumulative payments', async () 
     assert.equal(saved.paidCents, 10010);
     assert.equal(saved.version, 1);
     assert.equal(elements.totalOwed.textContent, '$150.15');
+});
+
+test('Excel sync updates and adds atomically and refuses stale or repeated workbooks', () => {
+    const { context } = setup();
+    context.checkAdmin = () => true;
+    const first = post(context, { type: 'savePayment', name: 'Customer', totalCents: 25025, paidCents: 5000 }).record;
+    const added = { id: 'xlsx-11111111-2222-4333-8444-555555555555-3', version: 0,
+        name: 'New customer', service: 'Color', totalCents: 10000, paidCents: 1000 };
+    const existing = { ...first, paidCents: 10000 };
+    assert.equal(post(context, { type: 'syncPayments', records: [existing, added] }).ok, true);
+    let rows = post(context, { type: 'adminPayments' }).records;
+    assert.equal(rows.length, 2);
+    assert.equal(rows[0].paidCents, 10000);
+    assert.equal(rows[1].version, 1);
+    assert.equal(post(context, { type: 'syncPayments', records: [existing, added] }).ok, false);
+    const invalid = { ...rows[0], paidCents: rows[0].totalCents + 1 };
+    assert.equal(post(context, { type: 'syncPayments', records: [invalid, { ...rows[1], paidCents: 2000 }] }).ok, false);
+    rows = post(context, { type: 'adminPayments' }).records;
+    assert.equal(rows[0].paidCents, 10000);
+    assert.equal(rows[1].paidCents, 1000);
+});
+
+test('Excel workbook round-trips edits and new rows without exposing formulas as amounts', async () => {
+    const readXlsxFile = require(path.join(root, 'js', 'vendor', 'read-excel-file.min.js'));
+    const writeXlsxFile = require(path.join(root, 'js', 'vendor', 'write-excel-file.min.js'));
+    const excel = require(path.join(root, 'js', 'payment-excel.js'));
+    const id = '11111111-2222-4333-8444-555555555555';
+    const buffer = await excel.create([{ id: 'customer-1', version: 1, name: 'Alice', service: 'Color',
+        totalCents: 25025, paidCents: 5000 }], id);
+    assert.equal((await excel.read(buffer))[0].paidCents, 5000);
+    const sheets = await readXlsxFile(buffer, { worker: false });
+    const rows = sheets[0].data;
+    rows[1][3] = 100.1;
+    rows.push(['Bob', 'Styling', 150, 25]);
+    const write = () => writeXlsxFile(sheets, { worker: false }).toArrayBuffer();
+    const edited = await write();
+    const records = await excel.read(edited);
+    assert.equal(records[0].paidCents, 10010);
+    assert.equal(records[1].id, `xlsx-${id}-3`);
+    assert.equal(records[1].version, 0);
+    rows[1][2] = { type: 'Formula', value: '=1+1' };
+    await assert.rejects(async () => excel.read(await write()), /amount/);
+    rows[1][2] = 250.25;
+    rows[1][5] = null;
+    rows[1][6] = null;
+    await assert.rejects(async () => excel.read(await write()), /record IDs/);
 });

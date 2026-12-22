@@ -14,9 +14,10 @@ Desktop.ini
 .env
 .env.*
 
-# Node (if added later)
+# Node
 node_modules/
-package-lock.json
+js/vendor/read-excel-file.min.js
+js/vendor/write-excel-file.min.js
 
 # Build output
 dist/

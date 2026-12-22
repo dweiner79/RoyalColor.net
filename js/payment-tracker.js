@@ -22,6 +22,8 @@
         busy = value;
         $('save').disabled = value || !ready;
         $('refresh').disabled = value;
+        $('excelDownload').disabled = value || !ready;
+        $('excelFile').disabled = value || !ready;
         $('recordRows').querySelectorAll('button').forEach(function (button) { button.disabled = value || !ready; });
     }
 
@@ -148,6 +150,58 @@
 
     $('cancel').addEventListener('click', resetForm);
     $('refresh').addEventListener('click', function () { load().catch(function () {}); });
+    $('excelDownload').addEventListener('click', function () {
+        if (busy || !ready) return;
+        setBusy(true);
+        $('excelStatus').textContent = 'Preparing workbook…';
+        Promise.resolve().then(function () {
+            return rcPaymentExcel.create(records, crypto.randomUUID());
+        }).then(function (buffer) {
+            var url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+            var link = document.createElement('a');
+            link.href = url;
+            link.download = 'royal-color-payments.xlsx';
+            link.click();
+            setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+            $('excelStatus').textContent = 'Workbook downloaded. Edit it in Excel, save it, and select it below to sync.';
+        }).catch(function (error) {
+            $('excelStatus').textContent = 'Could not create workbook: ' + error.message;
+        }).finally(function () { setBusy(false); });
+    });
+    $('excelFile').addEventListener('change', function () {
+        var input = $('excelFile');
+        var file = input.files[0];
+        if (!file || busy || !ready) return;
+        if (file.size > 5 * 1024 * 1024) {
+            $('excelStatus').textContent = 'The workbook must be 5 MB or smaller.';
+            input.value = '';
+            return;
+        }
+        var sent = false;
+        var count = 0;
+        setBusy(true);
+        $('excelStatus').textContent = 'Checking workbook…';
+        file.arrayBuffer().then(function (buffer) {
+            return rcPaymentExcel.read(buffer);
+        }).then(function (updates) {
+            sent = true;
+            $('excelStatus').textContent = 'Syncing workbook…';
+            return rcAdmin.call('syncPayments', { records: updates });
+        }).then(function (result) {
+            if (!result.ok) throw new Error(result.error || 'Could not sync the workbook.');
+            count = result.count;
+            resetForm();
+            return load();
+        }).then(function () {
+            $('excelStatus').textContent = 'Synced ' + count + ' customer row(s). Download a fresh workbook before editing again.';
+        }).catch(function (error) {
+            if (sent) ready = false;
+            $('excelStatus').textContent = (sent ? 'Sync may not have completed. Refresh and download a fresh workbook before trying again. ' : 'Workbook was not synced. ') + error.message;
+        }).finally(function () {
+            input.value = '';
+            setBusy(false);
+        });
+    });
     $('signOut').addEventListener('click', function () { rcAdmin.signOut(); location.reload(); });
     setBusy(false);
     rcAdmin.start({

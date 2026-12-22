@@ -143,6 +143,8 @@ function doPost(e) {
       result = !checkAdmin(data.idToken) ? { error: 'unauthorized' } : savePaymentRecord(data);
     } else if (data.type === 'deletePayment') {
       result = !checkAdmin(data.idToken) ? { error: 'unauthorized' } : deletePaymentRecord(data);
+    } else if (data.type === 'syncPayments') {
+      result = !checkAdmin(data.idToken) ? { error: 'unauthorized' } : syncPaymentRecords(data);
     } else {
       // Booking request
       result = createBooking(data);
@@ -207,7 +209,7 @@ function listPaymentRecords() {
   });
 }
 
-function savePaymentRecord(data) {
+function validatePaymentFields(data) {
   var name = typeof data.name === 'string' ? data.name.trim() : '';
   var service = typeof data.service === 'string' ? data.service.trim() : '';
   if (!name || name.length > 200 || service.length > 200) {
@@ -218,6 +220,12 @@ function savePaymentRecord(data) {
       data.paidCents > data.totalCents) {
     return { ok: false, error: 'Enter valid amounts; received cannot exceed the total and the total cannot exceed $1,000,000.' };
   }
+  return { ok: true, name: name, service: service };
+}
+
+function savePaymentRecord(data) {
+  var fields = validatePaymentFields(data);
+  if (!fields.ok) return fields;
   return withPaymentSheet(function (sheet) {
     var rows = readPaymentRows(sheet);
     var index = -1;
@@ -230,8 +238,8 @@ function savePaymentRecord(data) {
     var record = {
       id: index < 0 ? Utilities.getUuid() : rows[index].id,
       version: index < 0 ? 1 : rows[index].version + 1,
-      name: name,
-      service: service,
+      name: fields.name,
+      service: fields.service,
       totalCents: data.totalCents,
       paidCents: data.paidCents
     };
@@ -239,6 +247,54 @@ function savePaymentRecord(data) {
     else sheet.getRange(index + 2, 1).setValue(JSON.stringify(record));
     SpreadsheetApp.flush();
     return { ok: true, record: record };
+  });
+}
+
+function syncPaymentRecords(data) {
+  if (!Array.isArray(data.records) || !data.records.length || data.records.length > 1000) {
+    return { ok: false, error: 'The workbook must contain between 1 and 1,000 customer rows.' };
+  }
+  var seen = {};
+  var incoming = [];
+  for (var i = 0; i < data.records.length; i++) {
+    var item = data.records[i];
+    if (!item || typeof item.id !== 'string' || !Number.isSafeInteger(item.version) ||
+        item.version < 0 || seen[item.id]) {
+      return { ok: false, error: 'The workbook contains an invalid or duplicate record ID.' };
+    }
+    seen[item.id] = true;
+    var fields = validatePaymentFields(item);
+    if (!fields.ok) return { ok: false, error: 'A customer row is invalid. ' + fields.error };
+    incoming.push({ id: item.id, version: item.version, name: fields.name, service: fields.service,
+      totalCents: item.totalCents, paidCents: item.paidCents });
+  }
+  return withPaymentSheet(function (sheet) {
+    var rows = readPaymentRows(sheet);
+    var positions = {};
+    rows.forEach(function (record, index) { positions[record.id] = index + 1; });
+    for (var j = 0; j < incoming.length; j++) {
+      var update = incoming[j];
+      var position = positions[update.id];
+      if (position) {
+        if (rows[position - 1].version !== update.version) {
+          return { ok: false, error: 'A customer changed since this workbook was downloaded. No changes were saved; download a fresh workbook.' };
+        }
+      } else if (update.version !== 0 || !/^xlsx-[0-9a-f-]{36}-[1-9][0-9]{0,4}$/i.test(update.id)) {
+        return { ok: false, error: 'A customer was deleted or the workbook is invalid. No changes were saved.' };
+      }
+    }
+    incoming.forEach(function (update) {
+      var record = { id: update.id, version: update.version + 1, name: update.name,
+        service: update.service, totalCents: update.totalCents, paidCents: update.paidCents };
+      var position = positions[update.id];
+      if (position) rows[position - 1] = record;
+      else rows.push(record);
+    });
+    var requiredRows = rows.length + 1;
+    if (sheet.getMaxRows() < requiredRows) sheet.insertRowsAfter(sheet.getMaxRows(), requiredRows - sheet.getMaxRows());
+    sheet.getRange(2, 1, rows.length, 1).setValues(rows.map(function (row) { return [JSON.stringify(row)]; }));
+    SpreadsheetApp.flush();
+    return { ok: true, count: incoming.length };
   });
 }
 
