@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-ADMIN_PAGES = ["admin.html", "dashboard.html", "leads.html", "booking-settings.html"]
+ADMIN_PAGES = ["admin.html", "dashboard.html", "leads.html", "booking-settings.html", "payment-tracker.html"]
 
 
 class AdminPageSecurityTests(unittest.TestCase):
@@ -17,7 +17,11 @@ class AdminPageSecurityTests(unittest.TestCase):
         for name in ADMIN_PAGES:
             text = (ROOT / name).read_text(encoding="utf-8")
             self.assertIn("js/admin-auth.js", text, name)
-            self.assertIn("rcAdmin.start", text, name)
+            sign_in_code = text
+            if name == "payment-tracker.html":
+                self.assertIn("js/payment-tracker.js", text)
+                sign_in_code += (ROOT / "js" / "payment-tracker.js").read_text(encoding="utf-8")
+            self.assertIn("rcAdmin.start", sign_in_code, name)
             self.assertIn('id="googleSignIn"', text, name)
             self.assertNotIn("loginPass", text, name)
 
@@ -34,7 +38,7 @@ class AdminPageSecurityTests(unittest.TestCase):
 
     def test_apps_script_protects_every_customer_data_action(self) -> None:
         script = (ROOT / "google-apps-script.gs").read_text(encoding="utf-8")
-        for action in ("adminAnalytics", "adminLeads", "adminConfig", "saveConfig", "addLead", "deleteLead"):
+        for action in ("adminAnalytics", "adminLeads", "adminConfig", "saveConfig", "addLead", "deleteLead", "adminPayments", "savePayment", "deletePayment"):
             match = re.search(rf"data\.type === '{action}'\) \{{\s*(?://[^\n]*\n\s*)?result = !checkAdmin\(data\.idToken\)", script)
             self.assertIsNotNone(match, f"{action} must verify the Google sign-in")
         self.assertIn("ALLOWED_EMAILS", script)
