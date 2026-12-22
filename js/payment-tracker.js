@@ -4,6 +4,7 @@
     var editing = null;
     var busy = false;
     var ready = false;
+    var autoRefreshTimer = null;
     var $ = function (id) { return document.getElementById(id); };
     var money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
@@ -106,6 +107,8 @@
         $('status').textContent = 'Loading customer payments…';
         return rcAdmin.call('adminPayments').then(function (result) {
             if (!result.ok || !Array.isArray(result.records)) throw new Error(result.error || 'Invalid response from the server.');
+            $('openSheet').hidden = typeof result.spreadsheetUrl !== 'string' || !result.spreadsheetUrl;
+            if (!$('openSheet').hidden) $('openSheet').href = result.spreadsheetUrl;
             records = result.records;
             ready = true;
             render();
@@ -210,6 +213,11 @@
             $('authLogin').hidden = true;
             $('tracker').hidden = false;
             load().catch(function () {});
+            if (autoRefreshTimer === null) {
+                autoRefreshTimer = setInterval(function () {
+                    if (ready && !busy && !editing && !document.hidden) load().catch(function () {});
+                }, 30000);
+            }
         },
         onDenied: function () { $('loginError').hidden = false; }
     });

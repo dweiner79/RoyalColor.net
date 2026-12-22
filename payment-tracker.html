@@ -25,6 +25,7 @@
         input { width: 100%; padding: .6rem; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; }
         input:focus { outline: 2px solid var(--color-primary); }
         button { padding: .55rem .85rem; border: 1px solid var(--color-primary); border-radius: var(--radius-sm); background: white; color: var(--color-primary); font: inherit; font-weight: 600; cursor: pointer; }
+        .actions a { display: inline-block; padding: .55rem .85rem; border: 1px solid var(--color-primary); border-radius: var(--radius-sm); color: var(--color-primary); font-weight: 600; text-decoration: none; }
         button.primary { color: white; background: var(--color-primary); }
         button:disabled { opacity: .6; cursor: wait; }
         .form-actions { display: flex; justify-content: flex-start; gap: .5rem; margin-top: 1rem; }
@@ -57,6 +58,7 @@
             <p class="subtitle">Manually track deposits and other payments for each service.</p>
         </div>
         <div class="actions">
+            <a id="openSheet" href="" target="_blank" rel="noopener" hidden>Open Google Sheet</a>
             <button type="button" id="refresh">Refresh</button>
             <button type="button" id="signOut">Sign out</button>
         </div>
@@ -82,6 +84,7 @@
     </section>
     <section class="card">
         <h2>Customers</h2>
+        <p class="help">The same private Google Sheet backs this tracker. Edit customer details or amounts in the sheet; this page checks for updates automatically. New rows need a customer name, service (optional), total charge, and total received. Leave hidden record columns unchanged, and avoid editing the same customer in both places at once. Open the sheet with an account that has Drive access. For offline edits, <a href="https://support.google.com/docs/answer/6388102?hl=en" target="_blank" rel="noopener">enable Google Sheets offline access</a> before going offline.</p>
         <p id="status" role="status" aria-live="polite">Loading customer payments…</p>
         <div class="table-scroll">
             <table id="records" hidden>
@@ -92,7 +95,7 @@
     </section>
     <section class="card">
         <h2>Work in Excel</h2>
-        <p>Download your customers, edit or add rows in Excel, save the workbook, then select it here to sync your changes. This is a manual sync, not automatic.</p>
+        <p>The Google Sheet above is the live source of truth. If you prefer to work in Excel, download a workbook, edit or add rows, then select it here to sync manually. Excel changes do not upload automatically.</p>
         <p class="help">After syncing, download a fresh workbook before making more changes. Add new customers after the original rows. Removing a row from Excel does not delete it from the site; use Delete above instead. Do not change the column headings, record IDs, versions, or the _Tracker sheet.</p>
         <div class="form-actions"><button type="button" id="excelDownload">Download Excel workbook</button></div>
         <label for="excelFile" style="margin-top:1rem;">Select edited Excel workbook to sync</label>

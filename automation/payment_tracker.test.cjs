@@ -8,31 +8,77 @@ const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'google-apps-script.gs'), 'utf8');
 
 function setup() {
-    const rows = [];
+    const sheets = [];
     const properties = {};
-    let name = '';
     let releases = 0;
     let uuid = 0;
-    const sheet = {
-        setName(value) { name = value; },
-        appendRow(row) { rows.push(row); },
-        getLastRow() { return rows.length; },
-        getMaxRows() { return 1000; },
-        insertRowsAfter() {},
-        getRange(row, column, count = 1) {
-            return {
-                getValues: () => rows.slice(row - 1, row - 1 + count),
-                setValue: value => { rows[row - 1][column - 1] = value; },
-                setValues: values => values.forEach((value, index) => { rows[row - 1 + index] = value; })
-            };
-        },
-        deleteRow(row) { rows.splice(row - 1, 1); }
-    };
     const spreadsheet = {
         getId: () => 'payments-id',
-        getSheets: () => [sheet],
-        getSheetByName: value => value === name ? sheet : null
+        getSheets: () => sheets,
+        getSheetByName: value => sheets.find(sheet => sheet.name === value) || null,
+        insertSheet: value => createSheet(value),
+        getUrl: () => 'https://docs.google.com/spreadsheets/d/payments-id/edit'
     };
+    function createSheet(name) {
+        const rows = [];
+        const formulas = [];
+        const sheet = {
+            name,
+            rows,
+            formulas,
+            setName(value) { this.name = value; },
+            getParent: () => spreadsheet,
+            getLastRow: () => rows.length,
+            getMaxRows: () => 1000,
+            getRange(row, column, rowCount = 1, columnCount = 1) {
+                function readCell(r, c) {
+                    const formula = formulas[r - 1] && formulas[r - 1][c - 1];
+                    if (formula && /^=C\d+-D\d+$/.test(formula)) {
+                        return (rows[r - 1][2] || 0) - (rows[r - 1][3] || 0);
+                    }
+                    return rows[r - 1] && rows[r - 1][c - 1] !== undefined ? rows[r - 1][c - 1] : '';
+                }
+                return {
+                    getValue: () => readCell(row, column),
+                    getValues: () => Array.from({ length: rowCount }, (_, r) =>
+                        Array.from({ length: columnCount }, (_, c) => readCell(row + r, column + c))),
+                    getFormulas: () => Array.from({ length: rowCount }, (_, r) =>
+                        Array.from({ length: columnCount }, (_, c) =>
+                            formulas[row + r - 1] && formulas[row + r - 1][column + c - 1] || '')),
+                    setValues: values => values.forEach((value, r) => value.forEach((cell, c) => {
+                        const targetRow = row + r - 1;
+                        const targetColumn = column + c - 1;
+                        while (rows.length <= targetRow) rows.push([]);
+                        while (formulas.length <= targetRow) formulas.push([]);
+                        rows[targetRow][targetColumn] = cell;
+                        formulas[targetRow][targetColumn] = '';
+                    })),
+                    setValue: value => {
+                        while (rows.length < row) rows.push([]);
+                        while (formulas.length < row) formulas.push([]);
+                        rows[row - 1][column - 1] = value;
+                        formulas[row - 1][column - 1] = '';
+                    },
+                    setFormula: formula => {
+                        while (rows.length < row) rows.push([]);
+                        while (formulas.length < row) formulas.push([]);
+                        formulas[row - 1][column - 1] = formula;
+                    },
+                    setNumberFormat: () => {},
+                    createFilter: () => {}
+                };
+            },
+            setFrozenRows: () => {},
+            setColumnWidth: () => {},
+            hideColumns: () => {},
+            getFilter: () => null,
+            deleteRow(row) { rows.splice(row - 1, 1); formulas.splice(row - 1, 1); }
+        };
+        sheets.push(sheet);
+        return sheet;
+    }
+    const sheet = createSheet('Sheet1');
+    const rows = sheet.rows;
     const context = vm.createContext({
         PropertiesService: { getScriptProperties: () => ({
             getProperty: key => properties[key],
@@ -50,7 +96,7 @@ function setup() {
         }
     });
     vm.runInContext(source, context);
-    return { context, rows, properties, releases: () => releases };
+    return { context, rows, properties, releases: () => releases, sheet, spreadsheet };
 }
 
 function post(context, data) {
@@ -58,16 +104,18 @@ function post(context, data) {
 }
 
 test('authenticated records persist, update in cents, and delete with optimistic locking', () => {
-    const { context, properties, rows, releases } = setup();
+    const { context, properties, rows, releases, sheet } = setup();
     context.checkAdmin = token => token === 'valid';
     const data = { type: 'savePayment', idToken: 'valid', name: '=Alice', service: 'Color', totalCents: 25025, paidCents: 5000 };
     const first = post(context, data);
     assert.equal(first.ok, true);
     assert.equal(properties.PAYMENTS_SHEET_ID, 'payments-id');
-    assert.match(rows[1][0], /^\{/); // Names cannot become spreadsheet formulas.
+    assert.equal(rows[1][0], '=Alice');
+    assert.equal(sheet.formulas[1][0], '');
     const list = post(context, { type: 'adminPayments', idToken: 'valid' });
     assert.equal(list.records[0].name, '=Alice');
     assert.equal(list.records[0].totalCents - list.records[0].paidCents, 20025);
+    assert.equal(list.spreadsheetUrl, 'https://docs.google.com/spreadsheets/d/payments-id/edit');
     const update = post(context, { ...data, id: first.record.id, version: 1, paidCents: 10000 });
     assert.equal(update.record.version, 2);
     assert.equal(post(context, { ...data, id: first.record.id, version: 1 }).ok, false);
@@ -94,9 +142,68 @@ test('invalid amounts and malformed records are rejected without silently changi
     }
     assert.equal(rows.length, 0);
     post(context, { type: 'savePayment', name: 'Customer', totalCents: 100, paidCents: 0 });
-    rows[1][0] = '{"id":"broken"}';
-    assert.match(post(context, { type: 'adminPayments' }).error, /invalid/);
+    rows[1][0] = 123;
+    assert.match(post(context, { type: 'adminPayments' }).error, /Row 2/);
     assert.equal(releases(), 2);
+});
+
+test('legacy JSON rows migrate to an editable Sheet while retaining a backup', () => {
+    const { context, properties, rows, sheet, spreadsheet } = setup();
+    const legacy = { id: 'legacy-id', version: 3, name: 'Alice', service: 'Color', totalCents: 25025, paidCents: 5000 };
+    sheet.setName('Payments');
+    rows.push(['Payment record (JSON)'], [JSON.stringify(legacy)]);
+    properties.PAYMENTS_SHEET_ID = 'payments-id';
+    context.checkAdmin = () => true;
+    const result = post(context, { type: 'adminPayments', idToken: 'valid' });
+    const table = spreadsheet.getSheetByName('Payments');
+    assert.equal(result.records.length, 1);
+    assert.equal(result.records[0].id, 'legacy-id');
+    assert.equal(result.records[0].version, 3);
+    assert.equal(table.rows[0][0], 'Customer');
+    assert.equal(table.rows[1][0], 'Alice');
+    assert.equal(spreadsheet.getSheetByName('Payments_JSON_Backup'), sheet);
+    assert.equal(sheet.rows[1][0], JSON.stringify(legacy));
+});
+
+test('invalid legacy data is left untouched when migration is rejected', () => {
+    const { context, properties, rows, sheet, spreadsheet } = setup();
+    sheet.setName('Payments');
+    rows.push(['Payment record (JSON)'], ['{invalid']);
+    properties.PAYMENTS_SHEET_ID = 'payments-id';
+    context.checkAdmin = () => true;
+    const result = post(context, { type: 'adminPayments', idToken: 'valid' });
+    assert.match(result.error, /original data was left unchanged/);
+    assert.equal(spreadsheet.getSheetByName('Payments'), sheet);
+    assert.equal(spreadsheet.getSheetByName('Payments_JSON_Backup'), null);
+    assert.equal(rows[1][0], '{invalid');
+});
+
+test('direct Sheet edits increment versions and new Sheet rows receive IDs', () => {
+    const { context, rows } = setup();
+    context.checkAdmin = () => true;
+    const first = post(context, { type: 'savePayment', name: 'Alice', service: 'Color', totalCents: 25025, paidCents: 5000 });
+    rows[1][3] = 100;
+    const list = post(context, { type: 'adminPayments' });
+    assert.equal(list.records[0].paidCents, 10000);
+    assert.equal(list.records[0].version, 2);
+    assert.equal(post(context, {
+        type: 'savePayment', id: first.record.id, version: 1, name: 'Alice', service: 'Color',
+        totalCents: 25025, paidCents: 12000
+    }).ok, false);
+    rows.push(['Bob', 'Styling', 150, 25, '', '', '', '']);
+    const withNewRow = post(context, { type: 'adminPayments' });
+    assert.equal(withNewRow.records.length, 2);
+    assert.equal(withNewRow.records[1].id, 'id-2');
+    assert.equal(rows[2][6], 1);
+});
+
+test('formula-based payment inputs are rejected', () => {
+    const { context, rows, sheet } = setup();
+    context.checkAdmin = () => true;
+    post(context, { type: 'savePayment', name: 'Alice', service: 'Color', totalCents: 25025, paidCents: 5000 });
+    sheet.formulas[1][2] = '=100+1';
+    assert.match(post(context, { type: 'adminPayments' }).error, /formula/);
+    assert.equal(rows[1][2], 250.25);
 });
 
 test('tracker displays balances and saves edited cumulative payments', async () => {
@@ -111,19 +218,22 @@ test('tracker displays balances and saves edited cumulative payments', async () 
         focus() {}
         reset() {}
     }
-    const ids = ['paymentForm', 'save', 'refresh', 'recordRows', 'formTitle', 'cancel', 'formError',
+    const ids = ['paymentForm', 'save', 'refresh', 'openSheet', 'recordRows', 'formTitle', 'cancel', 'formError',
         'totalCharged', 'totalReceived', 'totalOwed', 'records', 'status', 'customerName', 'service',
         'total', 'paid', 'signOut', 'authLogin', 'tracker', 'loginError', 'excelDownload', 'excelFile'];
     const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
     let record = { id: '1', version: 1, name: 'Customer', service: 'Color', totalCents: 25025, paidCents: 5000 };
     let saved;
     const client = fs.readFileSync(path.join(root, 'js', 'payment-tracker.js'), 'utf8');
+    let autoRefresh;
     const context = vm.createContext({
-        document: { getElementById: id => elements[id], createElement: () => new Element() },
+        document: { hidden: false, getElementById: id => elements[id], createElement: () => new Element() },
         rcAdmin: {
             start: options => options.onSignedIn(),
             call: (type, payload) => {
-                if (type === 'adminPayments') return Promise.resolve({ ok: true, records: [record] });
+                if (type === 'adminPayments') return Promise.resolve({
+                    ok: true, records: [record], spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/payments-id/edit'
+                });
                 if (type === 'savePayment') {
                     saved = payload;
                     record = { ...record, ...payload, version: 2 };
@@ -132,10 +242,11 @@ test('tracker displays balances and saves edited cumulative payments', async () 
                 throw new Error('Unexpected request: ' + type);
             }
         },
-        Intl, confirm: () => true
+        Intl, confirm: () => true, setInterval: callback => { autoRefresh = callback; return 1; }
     });
     vm.runInContext(client, context);
     await new Promise(resolve => setImmediate(resolve));
+    assert.equal(elements.openSheet.href, 'https://docs.google.com/spreadsheets/d/payments-id/edit');
     assert.equal(elements.totalCharged.textContent, '$250.25');
     assert.equal(elements.totalReceived.textContent, '$50.00');
     assert.equal(elements.totalOwed.textContent, '$200.25');
@@ -148,6 +259,10 @@ test('tracker displays balances and saves edited cumulative payments', async () 
     assert.equal(saved.paidCents, 10010);
     assert.equal(saved.version, 1);
     assert.equal(elements.totalOwed.textContent, '$150.15');
+    record = { ...record, paidCents: 12500, version: 3 };
+    autoRefresh();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(elements.totalReceived.textContent, '$125.00');
 });
 
 test('Excel sync updates and adds atomically and refuses stale or repeated workbooks', () => {
