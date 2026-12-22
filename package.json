@@ -1,0 +1,11 @@
+{
+  "name": "royal-color-site",
+  "private": true,
+  "scripts": {
+    "build:vendor": "node -e \"const fs = require('fs'); for (const name of ['read-excel-file', 'write-excel-file']) fs.copyFileSync('node_modules/' + name + '/bundle/' + name + '.min.js', 'js/vendor/' + name + '.min.js');\""
+  },
+  "dependencies": {
+    "read-excel-file": "9.3.32",
+    "write-excel-file": "4.1.21"
+  }
+}

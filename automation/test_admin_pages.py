@@ -38,7 +38,7 @@ class AdminPageSecurityTests(unittest.TestCase):
 
     def test_apps_script_protects_every_customer_data_action(self) -> None:
         script = (ROOT / "google-apps-script.gs").read_text(encoding="utf-8")
-        for action in ("adminAnalytics", "adminLeads", "adminConfig", "saveConfig", "addLead", "deleteLead", "adminPayments", "savePayment", "deletePayment"):
+        for action in ("adminAnalytics", "adminLeads", "adminConfig", "saveConfig", "addLead", "deleteLead", "adminPayments", "savePayment", "deletePayment", "syncPayments"):
             match = re.search(rf"data\.type === '{action}'\) \{{\s*(?://[^\n]*\n\s*)?result = !checkAdmin\(data\.idToken\)", script)
             self.assertIsNotNone(match, f"{action} must verify the Google sign-in")
         self.assertIn("ALLOWED_EMAILS", script)
