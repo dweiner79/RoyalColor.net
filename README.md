@@ -12,13 +12,13 @@ Professional color analysis and personal styling website — built with pure HTM
 | Services | `services.html` | Detailed service packages, pricing, FAQ |
 | Color Quiz | `quiz.html` | 8-question interactive color season quiz |
 | About | `about.html` | Stylist bio and philosophy |
-| Booking | `booking.html` | 4-step booking flow with calendar, PayPal payment |
+| Booking | `booking.html` | 4-step booking flow with calendar and appointment confirmation |
 
 ## Tech Stack
 
 - **Frontend:** HTML5, CSS3, vanilla JavaScript
 - **Fonts:** Playfair Display + Inter (Google Fonts)
-- **Payments:** PayPal SDK
+- **Payments:** Not collected on the booking page
 - **Calendar Backend:** Google Apps Script → Google Calendar API
 - **Hosting:** Azure Static Web Apps
 
@@ -122,9 +122,8 @@ node --test automation/review_requests.test.cjs
 
 The public pages load Google Analytics 4 through `js/analytics.js`, alongside the existing Google Sheets tracker. Its measurement ID is `G-D5B5NKBF4Z`. Use the Analytics Realtime report to verify a visit after deployment; standard reports can take longer to populate. Do not send customer names, email addresses, phone numbers, or booking details as Analytics event parameters.
 
-1. **PayPal** — Replace the sandbox client ID in `booking.html` with a live PayPal client ID before going live.
-2. **Apps Script** — Deploy `google-apps-script.gs` as a web app and update the `APPS_SCRIPT_URL` in `booking.html`.
-3. **Images** — Add site images to the `images/` directory.
+1. **Apps Script** — Deploy `google-apps-script.gs` as a web app and update the `APPS_SCRIPT_URL` in `booking.html`.
+2. **Images** — Add site images to the `images/` directory.
 
 ## License
 
