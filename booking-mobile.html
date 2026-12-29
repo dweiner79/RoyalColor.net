@@ -97,6 +97,10 @@
         .chip { display: flex; align-items: center; gap: .6rem; background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: .6rem .85rem; margin-bottom: 1.1rem; font-size: .9rem; }
         .chip b { display: block; }
         .chip small { color: var(--text-light); }
+        .service-details { background:#fff; border:1px solid var(--border); border-radius:14px; padding:1rem; margin:1rem 0; color:var(--text-light); font-size:.9rem; }
+        .service-details h3 { margin:.8rem 0 .35rem; font-size:1rem; color:var(--text); }
+        .service-details p { margin:0 0 .65rem; }
+        .service-details p:last-child { margin-bottom:0; }
         .field { margin-bottom: 1rem; }
         .field label { display: block; font-size: .85rem; font-weight: 600; margin-bottom: .3rem; }
         .field input, .field textarea { width: 100%; min-height: 50px; padding: .75rem .9rem; font-size: 16px; font-family: inherit; color: var(--text); background: #fff; border: 1.5px solid var(--border); border-radius: 12px; -webkit-appearance: none; appearance: none; }
@@ -177,6 +181,7 @@
     <section class="panel" id="panel2">
         <h1 class="step-title">Pick a date &amp; time</h1>
         <p class="step-sub">Tap a highlighted date, then choose a time.</p>
+        <div class="service-details" id="serviceDetails"></div>
         <div class="cal">
             <div class="cal-head">
                 <button type="button" class="cal-nav" id="calPrev" aria-label="Previous month">&#10094;</button>
@@ -243,7 +248,7 @@
             <div class="tick">&#10003;</div>
             <h2>Booking confirmed!</h2>
             <p id="doneMsg"></p>
-            <p>A confirmation has been added to the calendar. We look forward to seeing you!</p>
+            <p>Daphna will contact you about your appointment details.</p>
             <a class="link-btn" href="index.html">Back to home</a>
         </div>
     </section>
@@ -345,22 +350,34 @@ fetch(API + '?action=getConfig')
             MIN_ADVANCE_DAYS = cfg.minAdvanceDays;
             $('advanceNotice').lastChild.textContent = 'Appointments must be booked at least ' + cfg.minAdvanceDays + ' day' + (cfg.minAdvanceDays !== 1 ? 's' : '') + ' in advance.';
         }
-        renderServices(cfg.services || []);
+        renderServices(prepareConsultationServices(cfg.services || []));
     })
     .catch(function () {
         renderServices([
             { name: 'Color Analysis',    icon: '\uD83C\uDFA8', price: 279, priceLabel: '$279',   duration: 90,  label: '~90 min',   bookableOnline: true },
-            { name: 'Wardrobe Edit',     icon: '\uD83D\uDC5A', price: 198, priceLabel: '$99/hr', duration: 120, label: '2 hrs min', bookableOnline: true },
-            { name: 'Personal Shopping', icon: '\uD83D\uDED2', price: 198, priceLabel: '$99/hr', duration: 120, label: '2 hrs min', bookableOnline: true }
+            { name: 'Wardrobe Edit Consultation', icon: '\uD83D\uDC5A', price: 0, priceLabel: 'Free', duration: 30, label: '30 min', bookableOnline: true },
+            { name: 'Personal Shopping Consultation', icon: '\uD83D\uDED2', price: 0, priceLabel: 'Free', duration: 30, label: '30 min', bookableOnline: true }
         ]);
     });
+
+function prepareConsultationServices(services) {
+    return services.map(function (svc) {
+        if (svc.name === 'Wardrobe Edit') {
+            return { name: 'Wardrobe Edit Consultation', icon: svc.icon || '\uD83D\uDC5A', price: 0, priceLabel: 'Free', duration: 30, label: '30 min', bookableOnline: svc.bookableOnline };
+        }
+        if (svc.name === 'Personal Shopping') {
+            return { name: 'Personal Shopping Consultation', icon: svc.icon || '\uD83D\uDED2', price: 0, priceLabel: 'Free', duration: 30, label: '30 min', bookableOnline: svc.bookableOnline };
+        }
+        return svc;
+    });
+}
 
 /* ── Step navigation ── */
 function goStep(n, fromHistory) {
     if (n > 1 && !S.svc) n = 1;
     if (n > 2 && (!S.selDate || !S.selTime)) n = 2;
     S.step = n;
-    if (window.rcAnalytics) window.rcAnalytics.trackEvent('booking_step', ['service', 'datetime', 'details', 'payment'][n - 1]);
+    if (window.rcAnalytics) window.rcAnalytics.trackEvent('booking_step', ['service', 'datetime', 'details', 'confirm'][n - 1]);
 
     for (var i = 1; i <= 4; i++) $('panel' + i).classList.toggle('active', i === n);
     var dots = $('progressBar').children;
@@ -408,6 +425,7 @@ history.replaceState({ step: 1 }, '');
 
 /* ── Step 2: calendar + times ── */
 function enterStep2() {
+    $('serviceDetails').innerHTML = serviceDescription(S.svc.name);
     if (S.selDate) {
         $('slotDate').textContent = shortDate(S.selDate);
         $('slots').hidden = false;
@@ -419,6 +437,25 @@ function enterStep2() {
         S.calMonth = now.getMonth() + 1;
     }
     loadMonth();
+}
+
+function serviceDescription(serviceName) {
+    var descriptions = {
+        'Color Analysis':
+            '<p><strong>Daphna</strong></p><p>~90 minutes · Cooper City studio or mobile appointment in South Florida.</p>' +
+            '<p><strong>Session fee: $279.</strong> A $50 travel fee applies for appointments outside the Cooper City studio.</p>' +
+            '<p>Discover the colors that bring out your natural beauty with an in-person analysis using professional fabric draping and the 16-season color system. You will receive a color wallet, guidance on clothing, hair and makeup colors, and a follow-up email with personalized hair and makeup recommendations.</p>' +
+            '<h3>After you book</h3><p>Daphna will contact you about your appointment details.</p>',
+        'Wardrobe Edit Consultation':
+            '<p><strong>Daphna · Complimentary · 30 minutes</strong></p>' +
+            '<p>Let us discuss your wardrobe goals and how a closet edit can help. After our conversation, we can arrange your in-home wardrobe edit together.</p>' +
+            '<p>The wardrobe edit is $300 for the first 2 hours, then $100 for each additional hour. Travel fees may apply.</p>',
+        'Personal Shopping Consultation':
+            '<p><strong>Daphna · Complimentary · 30 minutes</strong></p>' +
+            '<p>Let us discuss your style, shopping goals and what you would like help finding. After our conversation, we can arrange your personal shopping session together.</p>' +
+            '<p>Personal shopping is $300 for the first 2 hours, then $100 for each additional hour. Travel fees may apply; garment costs are separate.</p>'
+    };
+    return (descriptions[serviceName] || '') + '<h3>Need to reschedule?</h3><p>Please email <a href="mailto:royalcoloranalysis@gmail.com">royalcoloranalysis@gmail.com</a> as soon as possible to reschedule.</p>';
 }
 
 function cacheKey(y, m) { return y + '-' + m + '-' + S.svc.dur; }
